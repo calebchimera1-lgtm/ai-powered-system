@@ -113,7 +113,7 @@ You can receive a delivery in two ways.
 1. **Take photo** (on a phone) or **Choose file** (a photo or PDF, up to 10 MB). Lay the invoice
    flat, in good light, with all four corners showing.
 2. Wait a few seconds while it is read. When the shop has the AI switched on, the invoice
-   is read by AI (Claude vision), which handles creased or tilted phone photos well;
+   is read by the AI service the shop chose (for example Claude, OpenAI or Gemini), which handles creased or tilted phone photos well;
    otherwise the built-in OCR reads it.
 3. **Check it against the paper**, field by field. Fields the system was unsure about are
    highlighted. For each line:
@@ -270,6 +270,24 @@ reads the text, so a search for any word on the page finds the document.
 
 This records who did what and when: sign-ins, user changes, prices, adjustments, approvals,
 reviews, report downloads and backups. Filter it by type of activity or date.
+
+### AI service: Administration → AI settings
+
+Switches on the AI assistant and AI invoice reading, using an API key from almost any AI
+service: Claude (Anthropic), OpenAI, Google Gemini, OpenRouter, Groq, Mistral, DeepSeek, xAI,
+Together AI, a model on your own computer (Ollama, LM Studio), or any other service with an
+OpenAI-compatible API.
+
+1. Get an API key on the service's website (the page links to it) and add credit there.
+2. Choose the **Service**, type the **Model** exactly as the service names it, and paste the
+   **API key**. For a service not in the list, choose *Any other OpenAI-compatible service*
+   and enter its address.
+3. Press **Test connection**. When it says *Connected*, press **Save**. It works at once.
+
+The key is stored encrypted and is never shown again: only its last four characters, so you
+can tell which key is saved. To change it, paste a new one and save. Leave the box empty to
+keep the saved key. **Remove saved settings** deletes it (the server's own settings, if any,
+apply again). The shop pays the AI service for what it uses. Every change is in the audit log.
 
 ### Backups: Administration → Backups
 

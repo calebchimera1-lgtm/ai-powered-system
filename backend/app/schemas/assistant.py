@@ -68,6 +68,7 @@ class ConversationOut(BaseModel):
 class AssistantStatus(BaseModel):
     enabled: bool
     model: str | None
+    provider: str | None = None  # e.g. "OpenAI", "Anthropic (Claude)"
     ai_invoice_reading: bool
     tools: list[str]
     can_see_all: bool

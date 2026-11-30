@@ -111,8 +111,20 @@ class Settings(BaseSettings):
     anthropic_api_key: str = ""
     assistant_model: str = "claude-opus-5-5"
     assistant_effort: Literal["low", "medium", "high", "xhigh", "max"] = "medium"
-    # Read scanned supplier invoices with Claude vision (falls back to Tesseract on errors).
+    # Read scanned supplier invoices with the AI's vision (falls back to Tesseract on errors).
     ai_invoice_reading: bool = True
+    # Any other AI service (or Claude with these names). The AI settings page, if used,
+    # overrides all of these. AI_PROVIDER: anthropic, openai, google, openrouter, groq,
+    # mistral, deepseek, xai, together, ollama or custom (any OpenAI-compatible address,
+    # given in AI_BASE_URL). See app/ai/providers.py.
+    ai_provider: str = ""
+    ai_api_key: str = ""
+    ai_model: str = ""
+    ai_base_url: str = ""
+    # Encrypts the key saved on the AI settings page; defaults to one derived from JWT_SECRET.
+    ai_settings_key: str = ""
+    # Upper limit for one answer from non-Claude models (many reject larger values).
+    ai_max_output_tokens: int = 8192
 
     # --- Worker ----------------------------------------------------------
     worker_poll_seconds: float = 2.0
@@ -147,13 +159,7 @@ class Settings(BaseSettings):
     def archive_enabled(self) -> bool:
         return bool(self.paperless_url and self.paperless_token)
 
-    @property
-    def assistant_enabled(self) -> bool:
-        return bool(self.anthropic_api_key)
-
-    @property
-    def ai_invoice_reader_enabled(self) -> bool:
-        return self.assistant_enabled and self.ai_invoice_reading
+    # Whether AI is switched on is decided by app.ai.providers (settings page or .env).
 
     @property
     def api_docs_enabled(self) -> bool:

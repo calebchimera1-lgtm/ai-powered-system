@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Response, status
 
+from app.ai import providers
 from app.api.deps import Ctx, CurrentUser, DbSession, Pagination, require
 from app.core.config import get_settings
 from app.core.exceptions import NotFoundError
@@ -94,7 +95,7 @@ def store_info(_: CurrentUser) -> StoreInfo:
         max_cashier_discount_percent=s.max_cashier_discount_percent,
         mpesa_stk_enabled=s.mpesa_enabled,
         document_archive_url=(s.paperless_public_url or None) if s.archive_enabled else None,
-        assistant_enabled=s.assistant_enabled,
+        assistant_enabled=providers.assistant_enabled(),
         return_policy=s.return_policy,
     )
 
@@ -104,6 +105,7 @@ def legal_info() -> LegalInfo:
     """Public: who runs this system and which outside services it uses, for the privacy
     notice and terms of use pages shown before sign-in."""
     s = get_settings()
+    ai = providers.current()
     return LegalInfo(
         store_name=s.store_name,
         store_address=s.store_address,
@@ -111,7 +113,8 @@ def legal_info() -> LegalInfo:
         store_kra_pin=s.store_kra_pin,
         privacy_contact=s.privacy_contact or s.store_phone,
         return_policy=s.return_policy,
-        ai_assistant=s.assistant_enabled,
+        ai_assistant=ai is not None,
+        ai_provider=ai.label if ai else None,
         mpesa_prompts=s.mpesa_enabled,
         document_archive=s.archive_enabled,
     )

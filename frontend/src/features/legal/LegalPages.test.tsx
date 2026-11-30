@@ -9,7 +9,7 @@ import { PrivacyPage, TermsPage } from './LegalPages';
 const info = {
   store_name: 'Smart Supermarket', store_address: 'Nairobi, Kenya', store_phone: '+254700000000',
   store_kra_pin: 'P051234567X', privacy_contact: 'privacy@shop.example', return_policy: 'Within 7 days with the receipt.',
-  ai_assistant: true, mpesa_prompts: true, document_archive: false,
+  ai_assistant: true, ai_provider: 'OpenAI', mpesa_prompts: true, document_archive: false,
 };
 
 describe('Legal pages', () => {
@@ -22,7 +22,7 @@ describe('Legal pages', () => {
     renderWithProviders(<PrivacyPage />);
     expect(await screen.findByText('privacy@shop.example')).toBeInTheDocument();
     expect(screen.getByText('Smart Supermarket')).toBeInTheDocument();
-    expect(screen.getByText('Anthropic')).toBeInTheDocument();
+    expect(screen.getByText('OpenAI')).toBeInTheDocument(); // whichever AI service the shop chose
     expect(screen.getByText('Safaricom')).toBeInTheDocument();
     expect(screen.getByText(/no cookie consent banner is needed/i)).toBeInTheDocument();
     expect(screen.getByText(/odpc\.go\.ke/)).toBeInTheDocument();

@@ -298,9 +298,12 @@ worker also retries by itself. Each invoice is only ever filed once.
 docker compose --profile archive exec archive document_exporter ../export
 ```
 
-## 6c. AI accounting assistant and AI invoice reading (Claude), optional
+## 6c. AI accounting assistant and AI invoice reading, optional
 
-With a Claude API key the system gets:
+With an API key from an AI service, the system gets the features below. It works with
+**Claude (Anthropic), OpenAI, Google Gemini, OpenRouter, Groq, Mistral, DeepSeek, xAI,
+Together AI, a model on your own computer (Ollama, LM Studio)**, or **any other service with an
+OpenAI-compatible API**. Features:
 - **AI assistant** (menu: Overview → AI assistant). Staff ask in plain English or Kiswahili:
   *"How much profit did we make this month?"*, *"Which products are running low?"*,
   *"Record KES 3,500 for transport today, paid by M-Pesa"*. Answers come only from the shop's
@@ -308,37 +311,64 @@ With a Claude API key the system gets:
   assistant cannot see profit figures). Staff can attach a photo or PDF of a receipt or
   invoice: the assistant reads it, explains it, and prepares an expense or sends the invoice
   to *Scan invoices*. **Nothing is saved until a person presses Confirm.**
-- **AI invoice reading.** Photos uploaded under *Purchasing → Scan invoices* are read with
-  Claude vision, which copes much better with phone photos than plain OCR. If the AI cannot
+- **AI invoice reading.** Photos uploaded under *Purchasing → Scan invoices* are read by the
+  AI model (it must be one that reads images), which copes much better with phone photos
+  than plain OCR. If the AI cannot
   answer (no internet, no credit), Tesseract OCR reads the invoice instead, as before.
 - **A complete log.** Every question, answer, attached file, record the AI looked at,
   proposal and confirmation is stored. Users with the audit permission can read everyone's
   conversations (AI assistant → *All staff*); proposals and confirmations also appear in
   the audit log.
 
-1. Create an API key at <https://console.anthropic.com> (Settings → API keys) and add credit
-   under Billing. Each question costs a small amount of credit.
-2. Put it in `.env` (it is used only by the server and never sent to browsers):
+**On screen (recommended, no restart):**
+
+1. Create an API key on the AI service's website and add credit there; each question costs
+   a little. For example: console.anthropic.com, platform.openai.com, aistudio.google.com,
+   openrouter.ai (one key for models from many companies). A model on your own computer
+   (Ollama, LM Studio) needs no key.
+2. Sign in as the Super Administrator → **Administration → AI settings**.
+3. Choose the **Service**, type the **Model** name exactly as the service lists it, paste the
+   **API key**, and press **Test connection**. When it says *Connected*, press **Save**. The
+   assistant uses it at once.
+   - For a service not in the list, choose *Any other OpenAI-compatible service* and enter its
+     address (the API base URL, usually ending in `/v1`).
+   - For invoice reading, choose a model that can read images.
+
+The key is stored encrypted in the database (with `AI_SETTINGS_KEY`, or a key derived from
+`JWT_SECRET`) and is never shown again. If `JWT_SECRET` changes, enter the key again. Every
+save and test is in the audit log, without the key.
+
+**Or in `.env`** (as before), then `docker compose up -d api worker`:
 
 ```bash
-ANTHROPIC_API_KEY=your-key-here
+ANTHROPIC_API_KEY=your-claude-key
 ```
 
-3. Restart the app:
+or, for any other service:
 
 ```bash
-docker compose up -d api worker
+AI_PROVIDER=openrouter
+AI_API_KEY=your-key
+AI_MODEL=vendor/model-name
 ```
 
-Optional settings: `ASSISTANT_MODEL` (default `claude-opus-5-5`), `ASSISTANT_EFFORT` (`low`,
-`medium` (default), `high`), and `AI_INVOICE_READING=false` to keep reading invoices with
-Tesseract only. Requests use Claude's server-side fallbacks: if the model declines a request,
-Anthropic's fallback model answers it in the same call. Without a key, both features stay off
-and the assistant page explains how to switch them on.
+`AI_PROVIDER` is one of `anthropic`, `openai`, `google`, `openrouter`, `groq`, `mistral`,
+`deepseek`, `xai`, `together`, `ollama` or `custom` (then `AI_BASE_URL` is the address).
+Settings saved on the AI settings page override `.env`; *Remove saved settings* returns to it.
 
-Privacy: questions, attached files and the figures the assistant looks up are sent to the
-Claude API (Anthropic) to produce the answer. The records themselves stay in the shop's
-database. Do not enable it if your data policy does not allow this.
+Other settings: `ASSISTANT_MODEL` (Claude only, default `claude-opus-5-5`), `ASSISTANT_EFFORT`
+(Claude only: `low`, `medium` (default), `high`), `AI_MAX_OUTPUT_TOKENS` (other services,
+default 8192), and `AI_INVOICE_READING=false` to keep reading invoices with Tesseract only.
+Claude requests use server-side fallbacks: if the model declines a request, Anthropic's
+fallback model answers it in the same call. With other services, a service that does not
+support JSON schemas is asked for plain JSON instead, and PDFs are sent as page images plus
+their text. Without any AI service, both features stay off and the assistant page explains
+how to switch them on.
+
+Privacy: questions, attached files and the figures the assistant looks up are sent to the AI
+service you choose, to produce the answer. The records themselves stay in the shop's
+database. The privacy notice names the chosen service automatically. Do not enable it if
+your data policy does not allow this.
 
 ## 7. Troubleshooting
 
@@ -350,9 +380,11 @@ database. Do not enable it if your data policy does not allow this.
 | The page loads but sign-in fails with "Cannot reach the server" | `api` is not healthy yet (it waits for the database and applies migrations): `docker compose logs api` |
 | Invoices stay "Waiting to be read" | The worker is not running: `docker compose ps`, `docker compose logs worker`. If only the API runs (for example started from an editor), the API now reads invoices itself after a minute without a worker |
 | `worker` or `api` keeps restarting with `exec ./docker-entrypoint.sh: no such file or directory` (Windows) | The script got Windows line endings. Pull the latest code (it includes `.gitattributes`), then `docker compose build --no-cache api` and `docker compose up -d` |
-| A scanned invoice shows "Tesseract is not installed" | You are running the backend outside Docker: install Tesseract (`apt install tesseract-ocr`, or the Windows installer), or set `ANTHROPIC_API_KEY` so the AI reads invoices |
+| A scanned invoice shows "Tesseract is not installed" | You are running the backend outside Docker: install Tesseract (`apt install tesseract-ocr`, or the Windows installer), or switch on an AI service (Administration → AI settings) so the AI reads invoices |
 | "Take photo" does not open the camera | Phones only show the camera for pages opened over HTTPS or `localhost`. On a laptop the button opens the file picker; take the photo with the phone instead |
-| The AI assistant says the key was refused or there is no credit | Check `ANTHROPIC_API_KEY` in `.env` and the credit at console.anthropic.com → Billing, then `docker compose up -d api worker` |
+| The AI assistant says the key was refused or there is no credit | Administration → AI settings → *Test connection*. Check the key and the credit on the AI service's website. If the key is in `.env`, fix it there, then `docker compose up -d api worker` |
+| The AI says it does not know the model | Type the model name exactly as the service lists it. Some services need a prefix (OpenRouter: `vendor/model`) |
+| Invoice reading by AI fails, but the assistant works | The model cannot read images. Choose a vision model, or untick *Read scanned supplier invoices with this AI* |
 | Forecast says "low confidence" | Fewer than 8 weeks of sales recorded for that product; it improves with time |
 | Out of memory on a 4 GB machine | Close other programs; the containers have memory limits that total about 1.7 GB |
 

@@ -83,7 +83,7 @@ export function PrivacyPage() {
       <ul>
         <li>Staff of the shop, each seeing only what their role needs.</li>
         {info?.mpesa_prompts && <li><strong>Safaricom</strong> (M-Pesa), to send a payment prompt: the phone number and amount.</li>}
-        {info?.ai_assistant && <li><strong>Anthropic</strong> (the Claude AI service, United States), to answer AI assistant questions and read scanned invoices: the question, attached file and the figures needed for the answer. This is a transfer outside Kenya; it is used only when the shop has switched the AI features on.</li>}
+        {info?.ai_assistant && <li><strong>{info.ai_provider ?? 'The AI service the shop has chosen'}</strong> (the AI service the shop uses), to answer AI assistant questions and read scanned invoices: the question, attached file and the figures needed for the answer. If that service runs outside Kenya, this is a transfer outside Kenya. It is used only when the shop has switched the AI features on, and the shop can change the service at any time.</li>}
         {info?.document_archive && <li>The shop’s document archive, which runs on the shop’s own server.</li>}
         <li>Authorities such as the Kenya Revenue Authority, when the law requires it.</li>
       </ul>

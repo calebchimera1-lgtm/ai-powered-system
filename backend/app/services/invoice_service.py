@@ -20,6 +20,7 @@ from PIL import Image, UnidentifiedImageError
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.ai import providers
 from app.ai.claude import AIUnavailable
 from app.ai.ocr import claude_reader, engines, matcher, validator
 from app.ai.ocr.pipeline import process as run_pipeline
@@ -207,7 +208,7 @@ def _jsonable(v: Any) -> Any:
 def read(data: bytes, mime: str) -> tuple[Any, Any]:
     """AI reading (Claude vision) when it is set up, else Tesseract OCR. If the AI cannot
     answer, Tesseract reads the document instead and the reason is kept in the steps."""
-    if get_settings().ai_invoice_reader_enabled:
+    if providers.invoice_reading_enabled():
         try:
             return claude_reader.read(data, mime)
         except (AIUnavailable, ValueError) as exc:

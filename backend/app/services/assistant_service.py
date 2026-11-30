@@ -31,7 +31,7 @@ from pydantic import ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.ai import claude
+from app.ai import claude, providers
 from app.ai.ocr import claude_reader, preprocessing
 from app.core.config import get_settings
 from app.core.exceptions import ConflictError, NotFoundError, PermissionDenied, ValidationFailed
@@ -645,10 +645,10 @@ def ask(
     ctx: RequestContext | None = None,
 ) -> tuple[AssistantConversation, list[AssistantMessage], list[AssistantProposal]]:
     """One question (optionally with a file) → one answer. Both are stored either way."""
-    if not get_settings().assistant_enabled:
+    if not providers.assistant_enabled():
         raise ConflictError(
-            "The AI assistant is not set up: add ANTHROPIC_API_KEY to the server's .env file "
-            "and restart the app.",
+            "The AI assistant is not set up: an administrator chooses an AI service and enters "
+            "its API key under Administration → AI settings.",
             code="ASSISTANT_NOT_CONFIGURED",
         )
     text = (text or "").strip()

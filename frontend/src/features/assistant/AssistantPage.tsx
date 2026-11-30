@@ -24,6 +24,7 @@ import {
   type Proposal,
 } from '@/api/assistant';
 import { useAuth } from '@/auth/AuthProvider';
+import { PERM } from '@/auth/permissions';
 import { Alert } from '@/components/ui/Alert';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -64,7 +65,7 @@ const SUGGESTIONS: { text: string; needs: string }[] = [
 
 export function AssistantPage() {
   const qc = useQueryClient();
-  const { user } = useAuth();
+  const { user, can } = useAuth();
   const [params, setParams] = useSearchParams();
   const convId = Number(params.get('c')) || null;
   const [everyone, setEveryone] = useState(false);
@@ -112,10 +113,16 @@ export function AssistantPage() {
       {status.data && !enabled && (
         <div className="mb-4">
           <Alert tone="warning">
-            The AI assistant is not switched on for this shop yet. An administrator adds a Claude
-            API key (ANTHROPIC_API_KEY) to the server’s <code>.env</code> file and restarts the app;
-            see the installation guide, section “AI assistant”. Until then, invoices are still read
-            with the built-in OCR under Purchasing → Scan invoices.
+            The AI assistant is not switched on for this shop yet. It works with an API key from
+            almost any AI service: Claude (Anthropic), OpenAI, Google Gemini, OpenRouter, Groq,
+            Mistral, DeepSeek, xAI, a model on your own computer (Ollama, LM Studio), or any other
+            service with an OpenAI-compatible API.{' '}
+            {can(PERM.SETTINGS_MANAGE) ? (
+              <>Choose one and paste its key under <Link to="/admin/ai" className="font-medium underline">Administration → AI settings</Link>; no restart is needed.</>
+            ) : (
+              <>An administrator chooses one and enters its key under Administration → AI settings.</>
+            )}{' '}
+            Until then, invoices are still read with the built-in OCR under Purchasing → Scan invoices.
           </Alert>
         </div>
       )}

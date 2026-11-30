@@ -56,6 +56,7 @@ export interface ConversationSummary {
 export interface AssistantStatus {
   enabled: boolean;
   model: string | null;
+  provider: string | null;
   ai_invoice_reading: boolean;
   tools: string[];
   can_see_all: boolean;
@@ -83,4 +84,53 @@ export const assistantApi = {
       .then((r) => r.data),
   confirm: (id: number) => api.post<Proposal>(`/assistant/proposals/${id}/confirm`).then((r) => r.data),
   cancel: (id: number) => api.post<Proposal>(`/assistant/proposals/${id}/cancel`).then((r) => r.data),
+};
+
+// --- AI settings (Super Administrator) --------------------------------------------------
+
+export interface AIProviderOption {
+  id: string;
+  label: string;
+  base_url: string;
+  key_url: string;
+  needs_key: boolean;
+  model_hint: string;
+}
+
+export interface AISettings {
+  source: 'settings page' | '.env' | null;
+  provider: string | null;
+  provider_label: string | null;
+  model: string | null;
+  base_url: string | null;
+  effort: string;
+  invoice_reading: boolean;
+  key_saved: boolean;
+  key_hint: string | null;
+  key_unreadable: boolean;
+  providers: AIProviderOption[];
+}
+
+export interface AISettingsInput {
+  provider: string;
+  model: string;
+  base_url?: string | null;
+  api_key?: string | null;
+  clear_key?: boolean;
+  effort: string;
+  invoice_reading: boolean;
+}
+
+export interface AITestResult {
+  ok: boolean;
+  message: string;
+  model: string | null;
+  milliseconds: number | null;
+}
+
+export const aiSettingsApi = {
+  get: () => api.get<AISettings>('/system/ai').then((r) => r.data),
+  save: (body: AISettingsInput) => api.put<AISettings>('/system/ai', body).then((r) => r.data),
+  remove: () => api.delete<AISettings>('/system/ai').then((r) => r.data),
+  test: (body: AISettingsInput) => api.post<AITestResult>('/system/ai/test', body, { timeout: 200_000 }).then((r) => r.data),
 };

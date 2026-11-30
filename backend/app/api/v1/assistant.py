@@ -9,8 +9,8 @@ from typing import Annotated
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, UploadFile
 from fastapi.responses import FileResponse
 
+from app.ai import providers
 from app.api.deps import Ctx, DbSession, Pagination, limit_per_user, require
-from app.core.config import get_settings
 from app.core.permissions import P
 from app.models import AssistantConversation, User
 from app.schemas.assistant import (
@@ -46,11 +46,12 @@ def _out(db: DbSession, conv: AssistantConversation) -> ConversationOut:
 
 @router.get("/status", response_model=AssistantStatus)
 def status(user: Member) -> AssistantStatus:
-    s = get_settings()
+    config = providers.current()
     return AssistantStatus(
-        enabled=s.assistant_enabled,
-        model=s.assistant_model if s.assistant_enabled else None,
-        ai_invoice_reading=s.ai_invoice_reader_enabled,
+        enabled=config is not None,
+        model=config.model if config else None,
+        provider=config.label if config else None,
+        ai_invoice_reading=providers.invoice_reading_enabled(),
         tools=[t.name for t in assistant_service.tools_for(user)],
         can_see_all=assistant_service.can_see_all(user),
     )

@@ -79,6 +79,9 @@ def _clean_tables() -> Iterator[None]:
     from app.core.rate_limit import reset_all_limiters
 
     reset_all_limiters()
+    from app.ai import providers
+
+    providers.forget()  # AI settings saved by a test must not leak into the next one
     with engine.begin() as conn:
         tables = [
             r[0]

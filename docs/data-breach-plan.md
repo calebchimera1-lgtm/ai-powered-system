@@ -24,8 +24,9 @@ without protection.
    - deactivate the affected accounts, or sign them out everywhere (Administration → Users →
      *Sign out everywhere*), and issue new passwords;
    - if a server secret may be known, change `JWT_SECRET` (signs everyone out), the database
-     passwords, `ANTHROPIC_API_KEY`, the M-Pesa keys and `PAPERLESS_TOKEN` in `.env`, then
-     `docker compose up -d`;
+     passwords, the AI API key (on the AI service's website: revoke it and enter a new one
+     under Administration → AI settings, or in `.env`: `ANTHROPIC_API_KEY` / `AI_API_KEY`), the
+     M-Pesa keys and `PAPERLESS_TOKEN` in `.env`, then `docker compose up -d`;
    - disconnect the server from the internet if it is under attack;
    - if a backup disk or laptop is lost, list what it contained.
 3. **Assess (within 24 hours).** Use the audit log (Administration → Audit log; filter by user,

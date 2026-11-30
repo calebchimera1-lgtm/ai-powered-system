@@ -1,4 +1,5 @@
-"""Read a supplier invoice or receipt with Claude vision instead of Tesseract.
+"""Read a supplier invoice or receipt with the configured AI's vision instead of Tesseract
+(Claude, or any OpenAI-compatible model that accepts images).
 
 Used when ANTHROPIC_API_KEY is set (and AI_INVOICE_READING is not false). Phone photos
 that Tesseract finds hard (shadows, folds, curved paper, small print, handwriting) are
@@ -20,7 +21,7 @@ from decimal import Decimal, InvalidOperation
 import cv2
 import numpy as np
 
-from app.ai import claude
+from app.ai import claude, providers
 from app.ai.ocr import engines, preprocessing
 from app.ai.ocr.pipeline import DocumentRead, _png
 from app.ai.ocr.types import ExtractedItem, Extraction, Field, Line, Quality, Word
@@ -241,8 +242,9 @@ def read(data: bytes, mime: str) -> tuple[DocumentRead, Extraction]:
         raise ValueError("the AI answer was cut off (document too long)")
     parsed = json.loads(claude.text_of(response))
     extraction = to_extraction(parsed)
-    model = getattr(response, "model", None) or "claude"
-    steps.append(f"read by the AI model {model} (Claude vision)")
+    config = providers.current()
+    model = getattr(response, "model", None) or (config.model if config else "AI")
+    steps.append(f"read by the AI model {model} ({config.label if config else 'AI'} vision)")
     if parsed.get("document_kind") not in ("supplier_invoice", "delivery_note"):
         steps.append(f"the AI says this looks like: {parsed.get('document_kind')}")
     lines = [
@@ -254,7 +256,8 @@ def read(data: bytes, mime: str) -> tuple[DocumentRead, Extraction]:
         lines=lines,
         pages=pages,
         quality=quality,
-        engine="claude-vision",
+        # "claude-vision" is kept for Claude so older invoices and reports read the same.
+        engine="claude-vision" if config is None or config.is_anthropic else "ai-vision",
         steps=steps,
         milliseconds=int((time.perf_counter() - started) * 1000),
     )

@@ -511,6 +511,7 @@ export interface LegalInfo {
   privacy_contact: string;
   return_policy: string;
   ai_assistant: boolean;
+  ai_provider: string | null;
   mpesa_prompts: boolean;
   document_archive: boolean;
 }

@@ -3,6 +3,7 @@ import {
   Bell,
   Bot,
   DatabaseBackup,
+  Sparkles,
   FileBarChart,
   ShieldAlert,
   TrendingUp,
@@ -98,6 +99,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { to: '/users', label: 'Users', icon: Users, anyOf: [PERM.USERS_READ] },
       { to: '/audit-log', label: 'Audit log', icon: History, anyOf: [PERM.AUDIT_READ] },
       { to: '/admin/backups', label: 'Backups', icon: DatabaseBackup, anyOf: [PERM.BACKUPS_MANAGE] },
+      { to: '/admin/ai', label: 'AI settings', icon: Sparkles, anyOf: [PERM.SETTINGS_MANAGE] },
     ],
   },
   {

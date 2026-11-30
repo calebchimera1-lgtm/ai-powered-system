@@ -196,5 +196,6 @@ class LegalInfo(BaseModel):
     privacy_contact: str
     return_policy: str
     ai_assistant: bool
+    ai_provider: str | None = None  # the AI company named in the privacy notice
     mpesa_prompts: bool
     document_archive: bool

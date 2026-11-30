@@ -33,6 +33,7 @@ export const PERM = {
   REPORTS_INVENTORY: 'reports:inventory',
   REPORTS_OWN_SALES: 'reports:own_sales',
   BACKUPS_MANAGE: 'backups:manage',
+  SETTINGS_MANAGE: 'settings:manage',
   ANOMALIES_READ: 'anomalies:read',
   ANOMALIES_REVIEW: 'anomalies:review',
   EXPENSES_WRITE: 'expenses:write',

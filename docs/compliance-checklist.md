@@ -9,7 +9,7 @@ checked by a lawyer before relying on them.
 | # | Item | Status | Where / what was done |
 |---|---|---|---|
 | 1 | Terms of service | Done | `/terms` page, linked from every page footer and the sign-in screen: staff accounts, acceptable use, AI use, monitoring |
-| 2 | Privacy policy | Done | `/privacy` page: data held (staff, customers, suppliers, AI), purposes and lawful basis, sharing (Safaricom, Anthropic shown only when switched on), retention, cookies, security, rights, ODPC complaint. Contact from `PRIVACY_CONTACT` |
+| 2 | Privacy policy | Done | `/privacy` page: data held (staff, customers, suppliers, AI), purposes and lawful basis, sharing (Safaricom, and the AI service in use, named automatically and shown only when switched on), retention, cookies, security, rights, ODPC complaint. Contact from `PRIVACY_CONTACT` |
 | 3 | Cookie consent banner | Not needed | One strictly necessary HttpOnly sign-in cookie; no analytics, advertising or third-party cookies; nothing kept in browser storage. Explained in the privacy notice |
 | 4 | Age check at sign-up | Not applicable | No public sign-up: only the administrator creates accounts, for employees |
 | 5 | Delete account | Done | Administration → Users → *Erase personal data* for deactivated staff: name, username, e-mail, phone, password, sessions and IPs erased, and old audit snapshots redacted; sales and accounting records kept as tax law requires |
