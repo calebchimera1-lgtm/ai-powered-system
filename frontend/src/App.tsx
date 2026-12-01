@@ -39,6 +39,7 @@ const AuditLogPage = page(() => import('@/features/audit/AuditLogPage'), 'AuditL
 const HomePage = page(() => import('@/features/home/HomePage'), 'HomePage');
 const UsersPage = page(() => import('@/features/users/UsersPage'), 'UsersPage');
 const CategoriesPage = page(() => import('@/features/categories/CategoriesPage'), 'CategoriesPage');
+const StatementsPage = page(() => import('@/features/statements/StatementsPage'), 'StatementsPage');
 const ExpensesPage = page(() => import('@/features/finance/ExpensesPage'), 'ExpensesPage');
 const PosPage = page(() => import('@/features/pos/PosPage'), 'PosPage');
 const AnomaliesPage = page(() => import('@/features/anomalies/AnomaliesPage'), 'AnomaliesPage');
@@ -110,6 +111,7 @@ export function AppRoutes() {
           <Route path="/admin/backups" element={<Guard perms={[PERM.BACKUPS_MANAGE]}><BackupsPage /></Guard>} />
           <Route path="/reports" element={<Guard perms={[PERM.REPORTS_ALL, PERM.REPORTS_INVENTORY, PERM.REPORTS_OWN_SALES]}><ReportsPage /></Guard>} />
           <Route path="/finance" element={<Guard perms={[PERM.FINANCE_READ]}><FinancePage /></Guard>} />
+          <Route path="/finance/mpesa-statements" element={<Guard perms={[PERM.FINANCE_READ]}><StatementsPage /></Guard>} />
           <Route path="/expenses" element={<Guard perms={[PERM.FINANCE_READ]}><ExpensesPage /></Guard>} />
           <Route path="/products" element={<Guard perms={[PERM.PRODUCTS_READ]}><ProductsPage /></Guard>} />
           <Route path="/products/:id" element={<Guard perms={[PERM.PRODUCTS_READ]}><ProductDetailPage /></Guard>} />

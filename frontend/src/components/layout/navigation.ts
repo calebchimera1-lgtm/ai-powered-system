@@ -15,6 +15,7 @@ import {
   ScanLine,
   RotateCcw,
   ShoppingCart,
+  Smartphone,
   Sparkles,
   Wallet,
   FolderTree,
@@ -91,6 +92,7 @@ export const NAV_SECTIONS: NavSection[] = [
     items: [
       { to: '/finance', label: 'Profit and sales', icon: LineChart, anyOf: [PERM.FINANCE_READ] },
       { to: '/expenses', label: 'Expenses', icon: Wallet, anyOf: [PERM.FINANCE_READ] },
+      { to: '/finance/mpesa-statements', label: 'M-Pesa statements', icon: Smartphone, anyOf: [PERM.FINANCE_READ] },
     ],
   },
   {

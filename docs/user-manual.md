@@ -51,6 +51,10 @@ add up, and prepares the entry.
   (or **Cancel**). A confirmed expense appears under Finance → Expenses; a confirmed supplier
   invoice opens in Purchasing → Scan invoices for the usual review and approval.
 - Under each answer, **Records checked** lists what it looked up.
+- **Voice:** press the microphone and speak your question in English or Kiswahili (choose
+  under *Voice language*); it is sent when you stop speaking. Press **Read aloud** under an
+  answer, or tick **Read answers aloud**, to hear it. Voice questions work in Chrome, Edge
+  and Safari; the browser asks once for permission to use the microphone.
 - The AI can make mistakes. Check figures before you confirm.
 - Conversations are kept as part of the shop's records, and managers with audit access can
   read them.
@@ -230,6 +234,20 @@ Remember:
 profit and margin, by day, product, category and payment method. It also shows a net profit
 estimate after stock losses and expenses. Record rent, salaries, power and so on under
 **Expenses**, so the estimate is complete.
+
+### M-Pesa statements: Finance → M-Pesa statements
+
+Download the statement from the M-Pesa portal (CSV, Excel or PDF) and drop it on this page.
+It is read in the background, so you can keep working; a bar shows the progress, even for
+thousands of rows. Then you see:
+- **Imported**, **Duplicates skipped** (a transaction already imported, for example from an
+  overlapping statement, is never stored twice) and **Set aside to check** (rows that are not
+  "Completed", with the reason).
+- **Cash in** and **cash out**, and each transaction classified as a customer payment,
+  supplier payment, charge or other.
+- **Matched**: a customer payment is linked to the sale with the same M-Pesa code, or the
+  same amount within 30 minutes; a supplier payment to the supplier named in it. Filter the
+  list by **Unmatched** to see what still needs explaining.
 
 ### Reports: Insights → Reports
 

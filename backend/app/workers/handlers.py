@@ -106,3 +106,11 @@ def backup(db: Session, payload: dict[str, Any]) -> dict[str, Any]:
         "removed": result["removed"],
         "bytes": sum(f["bytes"] for f in result["files"].values()),
     }
+
+
+@handler("mpesa.statement_import")
+def import_mpesa_statement(db: Session, payload: dict[str, Any]) -> dict[str, Any]:
+    """Read an uploaded M-Pesa statement in batches (see statement_service)."""
+    from app.services import statement_service
+
+    return statement_service.process(db, int(payload["import_id"]))

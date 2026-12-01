@@ -135,6 +135,37 @@ describe('My AI key', () => {
   });
 });
 
+describe('Voice', () => {
+  it('sends a spoken question and offers to read the answer aloud', async () => {
+    vi.restoreAllMocks();
+    class FakeRecognition {
+      lang = ''; interimResults = false; continuous = false;
+      onresult: ((e: unknown) => void) | null = null; onerror = null; onend: (() => void) | null = null;
+      start() {
+        setTimeout(() => {
+          this.onresult?.({ results: [Object.assign([{ transcript: 'Mauzo ya leo ni kiasi gani' }], { isFinal: true })] });
+          this.onend?.();
+        }, 10);
+      }
+      stop() { this.onend?.(); }
+    }
+    (window as unknown as { webkitSpeechRecognition: unknown }).webkitSpeechRecognition = FakeRecognition;
+    (window as unknown as { speechSynthesis: unknown }).speechSynthesis = { speak: vi.fn(), cancel: vi.fn() };
+    (globalThis as unknown as { SpeechSynthesisUtterance: unknown }).SpeechSynthesisUtterance = class { lang = ''; onend = null; onerror = null; constructor(public text: string) {} };
+    vi.mocked(assistantApi.conversations).mockResolvedValue({ items: [], total: 0, page: 1, page_size: 30, pages: 1 });
+    vi.mocked(assistantApi.status).mockResolvedValue({ enabled: true, model: 'm', ai_invoice_reading: true, tools: [], can_see_all: false, provider: 'p' });
+    vi.mocked(assistantApi.ask).mockResolvedValue(conversation());
+    vi.mocked(assistantApi.conversation).mockResolvedValue(conversation());
+    renderPage();
+    await userEvent.selectOptions(await screen.findByLabelText('Voice language'), 'sw-KE');
+    await userEvent.click(screen.getByRole('button', { name: 'Speak your question' }));
+    await waitFor(() => expect(assistantApi.ask).toHaveBeenCalledWith(expect.objectContaining({ text: 'Mauzo ya leo ni kiasi gani' })));
+    await userEvent.click(await screen.findByRole('button', { name: /Read aloud/ }));
+    expect((window as unknown as { speechSynthesis: { speak: ReturnType<typeof vi.fn> } }).speechSynthesis.speak).toHaveBeenCalled();
+    delete (window as unknown as { webkitSpeechRecognition?: unknown }).webkitSpeechRecognition;
+  });
+});
+
 describe('MessageText', () => {
   it('never turns model output into HTML', () => {
     const { container } = render(<MessageText text={'<img src=x onerror=alert(1)> **ok**'} />);

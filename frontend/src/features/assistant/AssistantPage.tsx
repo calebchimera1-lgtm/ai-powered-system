@@ -9,9 +9,13 @@ import {
   KeyRound,
   Loader2,
   MessageSquarePlus,
+  Mic,
   Paperclip,
   Search,
   Send,
+  Square,
+  Volume2,
+  VolumeX,
   X,
   XCircle,
 } from 'lucide-react';
@@ -39,6 +43,7 @@ import { formatDateTime, formatKES } from '@/lib/format';
 import { AIProviderForm } from '../admin/AISettingsPage';
 import { checkFile } from '../invoices/InvoicesPage';
 import { MessageText } from './MessageText';
+import { useDictation, useSpeech, VOICE_LANGS } from './voice';
 
 const TOOL_LABEL: Record<string, string> = {
   financial_summary: 'Income statement',
@@ -201,6 +206,11 @@ function Chat({
   const fileRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const [lang, setLang] = useState(() => readPref('assistant.voiceLang', 'en-KE'));
+  const [speakAnswers, setSpeakAnswers] = useState(() => readPref('assistant.speakAnswers', '') === '1');
+  const speech = useSpeech();
+  const sendRef = useRef<(q: string) => void>(() => {});
+  const dictation = useDictation(setText, (t) => sendRef.current(t));
 
   const ask = useMutation({
     mutationFn: assistantApi.ask,
@@ -208,6 +218,8 @@ function Chat({
       setText('');
       setFile(null);
       onAnswered(c);
+      const last = c.messages[c.messages.length - 1];
+      if (speakAnswers && last?.role === 'assistant' && !last.error) speech.speak(last.id, last.content, lang);
     },
     onError: (e) => setProblem(errorMessage(e)),
     onSettled: () => setPending(null),
@@ -232,6 +244,7 @@ function Chat({
     setPending({ text: q.trim(), file: file?.name ?? null });
     ask.mutate({ text: q.trim(), conversationId: conversation?.id, file });
   };
+  sendRef.current = send;
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     send();
@@ -273,7 +286,8 @@ function Chat({
           </div>
         )}
         {messages.map((m) => (
-          <Bubble key={m.id} m={m} proposals={proposals.filter((p) => p.message_id === m.id)} readOnly={readOnly} conversationId={conversation?.id ?? 0} />
+          <Bubble key={m.id} m={m} proposals={proposals.filter((p) => p.message_id === m.id)} readOnly={readOnly} conversationId={conversation?.id ?? 0}
+            speech={speech.supported ? { speaking: speech.speakingId === m.id, speak: () => speech.speak(m.id, m.content, lang), stop: speech.stop } : null} />
         ))}
         {pending && (
           <>
@@ -303,6 +317,13 @@ function Chat({
           <div className="flex items-end gap-2">
             <Button type="button" variant="secondary" icon={<Paperclip className="h-4 w-4" />} aria-label="Attach a receipt or invoice" title="Attach a receipt or invoice (photo or PDF)" onClick={() => fileRef.current?.click()} disabled={!enabled || ask.isPending} className="shrink-0 px-3" />
             <Button type="button" variant="secondary" icon={<Camera className="h-4 w-4" />} aria-label="Take a photo of a receipt" onClick={() => cameraRef.current?.click()} disabled={!enabled || ask.isPending} className="shrink-0 px-3 sm:hidden" />
+            {dictation.supported && (
+              <Button type="button" variant={dictation.listening ? 'danger' : 'secondary'} className="shrink-0 px-3"
+                icon={dictation.listening ? <Square className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+                aria-label={dictation.listening ? 'Stop listening' : 'Speak your question'} title={dictation.listening ? 'Stop listening' : 'Speak your question'}
+                aria-pressed={dictation.listening}
+                onClick={() => (dictation.listening ? dictation.stop() : dictation.start(lang))} disabled={!enabled || ask.isPending} />
+            )}
             <label htmlFor="assistant-question" className="sr-only">Your question</label>
             <textarea
               id="assistant-question"
@@ -321,6 +342,30 @@ function Chat({
           </div>
           <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,application/pdf" className="sr-only" aria-label="Receipt or invoice file" tabIndex={-1} onChange={(e) => pick(e.target.files?.[0])} />
           <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="sr-only" aria-label="Receipt photo" tabIndex={-1} onChange={(e) => pick(e.target.files?.[0])} />
+          {dictation.listening && (
+            <p className="mt-2 inline-flex items-center gap-2 rounded-full bg-red-50 px-3 py-1 text-xs font-medium text-red-700" role="status">
+              <span className="h-2 w-2 animate-pulse rounded-full bg-red-600" aria-hidden />Listening… speak now ({VOICE_LANGS.find((l) => l.value === lang)?.label}); it sends when you stop.
+            </p>
+          )}
+          {dictation.error && <p className="mt-2 text-xs text-red-700" role="alert">{dictation.error}</p>}
+          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-gray-600">
+            {(dictation.supported || speech.supported) && (
+              <label className="flex items-center gap-1.5">Voice language
+                <select aria-label="Voice language" value={lang} onChange={(e) => { setLang(e.target.value); writePref('assistant.voiceLang', e.target.value); }}
+                  className="h-7 rounded border border-gray-300 bg-white px-1 text-xs">
+                  {VOICE_LANGS.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
+                </select>
+              </label>
+            )}
+            {speech.supported && (
+              <label className="flex items-center gap-1.5">
+                <input type="checkbox" className="h-3.5 w-3.5 rounded border-gray-300 text-brand-600" checked={speakAnswers}
+                  onChange={(e) => { setSpeakAnswers(e.target.checked); writePref('assistant.speakAnswers', e.target.checked ? '1' : ''); if (!e.target.checked) speech.stop(); }} />
+                Read answers aloud
+              </label>
+            )}
+            {!dictation.supported && <span>Voice questions work in Chrome, Edge or Safari.</span>}
+          </div>
           <p className="mt-2 text-xs text-gray-500">The AI can make mistakes: check figures before you confirm. Nothing is saved until you press Confirm.</p>
         </form>
       )}
@@ -328,7 +373,7 @@ function Chat({
   );
 }
 
-function Bubble({ m, proposals, readOnly, conversationId }: { m: AssistantMessage; proposals: Proposal[]; readOnly: boolean; conversationId: number }) {
+function Bubble({ m, proposals, readOnly, conversationId, speech }: { m: AssistantMessage; proposals: Proposal[]; readOnly: boolean; conversationId: number; speech: { speaking: boolean; speak: () => void; stop: () => void } | null }) {
   if (m.role === 'user') {
     return (
       <div className="ml-auto max-w-[85%] space-y-2">
@@ -342,6 +387,12 @@ function Bubble({ m, proposals, readOnly, conversationId }: { m: AssistantMessag
       <div className={clsx('rounded-2xl rounded-bl-sm px-4 py-2.5', m.error ? 'bg-red-50 text-red-800' : 'bg-gray-100 text-gray-900')}>
         {m.error ? <p className="text-sm">{m.error}</p> : <MessageText text={m.content} />}
       </div>
+      {speech && !m.error && m.content && (
+        <button type="button" onClick={speech.speaking ? speech.stop : speech.speak} aria-pressed={speech.speaking}
+          className="inline-flex items-center gap-1 text-xs font-medium text-brand-700 hover:underline">
+          {speech.speaking ? <><VolumeX className="h-3.5 w-3.5" aria-hidden />Stop reading</> : <><Volume2 className="h-3.5 w-3.5" aria-hidden />Read aloud</>}
+        </button>
+      )}
       {m.tool_log && m.tool_log.length > 0 && (
         <details className="text-xs text-gray-500">
           <summary className="cursor-pointer select-none"><Search className="mr-1 inline h-3.5 w-3.5" />Records checked ({m.tool_log.length})</summary>
@@ -458,4 +509,20 @@ function MyKeyModal({ onClose }: { onClose: () => void }) {
       )}
     </Modal>
   );
+}
+
+function readPref(key: string, fallback: string): string {
+  try {
+    return window.localStorage.getItem(key) ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writePref(key: string, value: string): void {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    /* private mode: the choice is simply not remembered */
+  }
 }
