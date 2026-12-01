@@ -85,7 +85,29 @@ class AISettings(Base):
     api_key_encrypted: Mapped[str | None] = mapped_column(Text)
     effort: Mapped[str] = mapped_column(String(10), nullable=False, default="medium")
     invoice_reading: Mapped[bool] = mapped_column(nullable=False, default=True)
+    # Staff may use their own AI key for their assistant questions...
+    allow_personal_keys: Mapped[bool] = mapped_column(nullable=False, default=True)
+    # ...and point it at their own address (local models: Ollama, LM Studio, a gateway).
+    allow_personal_addresses: Mapped[bool] = mapped_column(nullable=False, default=False)
     updated_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+
+class UserAISettings(Base):
+    """A user's own AI service for their assistant questions (optional; key encrypted)."""
+
+    __tablename__ = "user_ai_settings"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    provider: Mapped[str] = mapped_column(String(32), nullable=False)
+    model: Mapped[str] = mapped_column(String(120), nullable=False)
+    base_url: Mapped[str | None] = mapped_column(String(300))
+    api_key_encrypted: Mapped[str | None] = mapped_column(Text)
+    enabled: Mapped[bool] = mapped_column(nullable=False, default=True)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )

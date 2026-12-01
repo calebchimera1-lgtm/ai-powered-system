@@ -353,7 +353,22 @@ AI_MODEL=vendor/model-name
 ```
 
 `AI_PROVIDER` is one of `anthropic`, `openai`, `google`, `openrouter`, `groq`, `mistral`,
-`deepseek`, `xai`, `together`, `ollama` or `custom` (then `AI_BASE_URL` is the address).
+`deepseek`, `xai`, `together`, `ollama`, `lmstudio` or `custom` (then `AI_BASE_URL` is the
+address).
+
+**Local models (Ollama, LM Studio).** Install the model server on the same computer (or one
+on your network), pull or load a model, then choose it on the AI settings page and press
+**Find models**. `docker-compose.yml` maps `host.docker.internal` to the host computer for the
+`api` and `worker` containers, so use `http://host.docker.internal:11434/v1` (Ollama) or
+`http://host.docker.internal:1234/v1` (LM Studio). Ollama only listens on localhost by default:
+start it with `OLLAMA_HOST=0.0.0.0 ollama serve` so the containers can reach it (and keep port
+11434 closed to the internet in your firewall). Running the backend without Docker,
+`http://localhost:11434/v1` works as is.
+
+**Staff's own keys.** On the same page, *Let staff use their own AI key* allows each person to
+save their own service under My account → My AI service (used for their assistant questions
+only). *Also allow local models and own addresses* is off by default, because the server then
+connects to any address a user enters.
 Settings saved on the AI settings page override `.env`; *Remove saved settings* returns to it.
 
 Other settings: `ASSISTANT_MODEL` (Claude only, default `claude-opus-5-5`), `ASSISTANT_EFFORT`

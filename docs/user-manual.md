@@ -122,6 +122,21 @@ You can receive a delivery in two ways.
    - Unmatched lines need a product chosen.
    - If a number is wrong, correct it. The line total check tells you when quantity × price
      does not add up.
+   - **Supplier not in your list?** The supplier select already says *Add “name” as a new
+     supplier*: it is added (with the KRA PIN, phone and address read from the paper) when you
+     save or approve. If a supplier with that name or PIN exists, the invoice is linked to it
+     instead. You can also choose an existing supplier from the list.
+   - **Dates**: type or pick the invoice date (*Today* and *As printed* fill it in one click)
+     and, optionally, the payment due date (one click works it out from the supplier's terms).
+   - **VAT**: choose the rate (16%, 8%, 0% or another rate; the page shows the rate the printed
+     figures work out at) and press **Calculate VAT**, or tick *Work out VAT and the total
+     automatically* so VAT and the total follow the subtotal and the lines.
+   - **Selling prices** (staff who may edit products): enter the expected profit, choose
+     whether it is a % of the cost (markup) or of the selling price (margin) and how to round,
+     and press **Set selling prices**. Each line shows its shelf price now and the new one
+     (VAT included); you can change a line's profit % or price by hand, or leave it empty to
+     keep the current price. A price below the cost is shown in red. The new prices replace
+     the shelf prices when the invoice is approved, and each change is in the audit log.
 4. **Approve and receive**. Stock, average cost, batches and supplier prices update, and a
    goods-received note is created.
 
@@ -288,6 +303,26 @@ The key is stored encrypted and is never shown again: only its last four charact
 can tell which key is saved. To change it, paste a new one and save. Leave the box empty to
 keep the saved key. **Remove saved settings** deletes it (the server's own settings, if any,
 apply again). The shop pays the AI service for what it uses. Every change is in the audit log.
+
+**Models on your own computer (Ollama, LM Studio).** Choose *Ollama* or *LM Studio*, leave the
+key empty, and press **Find models** to list the models installed there (for Ollama, pull one
+first, e.g. `ollama pull llama3.2`; for invoice reading, a vision model such as `qwen2.5vl`).
+If the app runs in Docker, enter the address `http://host.docker.internal:11434/v1` (Ollama)
+or `http://host.docker.internal:1234/v1` (LM Studio), because *localhost* inside Docker is the
+app itself. Nothing is sent outside your network and there is nothing to pay per question.
+
+**Staff's own AI keys.** *Let staff use their own AI key* (on by default) lets each person
+enter their own key under **My account → My AI service**; their assistant questions then use
+it and are billed to them. *Also allow local models and own addresses* lets them use Ollama,
+LM Studio or any address; only allow this if you trust your staff, because the server then
+connects to the address they type. Invoice reading always uses the shop's settings.
+
+### My AI service: My account
+
+Anyone who may use the assistant can use their own API key from any listed AI service (or,
+if the administrator allows it, a model on their own computer): choose the service, press
+**Find models** or type the model, paste the key, **Test connection**, then **Save**. Untick
+*Use my AI service* to go back to the shop's AI without deleting it; **Remove** deletes it.
 
 ### Backups: Administration → Backups
 

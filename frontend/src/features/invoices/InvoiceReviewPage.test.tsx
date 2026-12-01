@@ -13,7 +13,7 @@ import { InvoiceReviewPage } from './InvoiceReviewPage';
 import { checkFile } from './InvoicesPage';
 
 vi.mock('@/api/invoices', () => ({
-  invoicesApi: { get: vi.fn(), pageBlob: vi.fn(), save: vi.fn(), approve: vi.fn(), reject: vi.fn(), reprocess: vi.fn() },
+  invoicesApi: { get: vi.fn(), pageBlob: vi.fn(), save: vi.fn(), approve: vi.fn(), reject: vi.fn(), reprocess: vi.fn(), addSupplier: vi.fn() },
 }));
 vi.mock('@/api/catalog', () => ({
   suppliersApi: { list: vi.fn() },
@@ -52,6 +52,51 @@ describe('InvoiceReviewPage', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Confirm' }));
     expect(approve).toBeEnabled();
+  });
+
+  it('adds the printed supplier on save and works out the VAT', async () => {
+    const inv = makeInvoice({
+      supplier: null, extracted_supplier_name: 'East Repair Inc.', kra_pin: null, subtotal: '145.00', tax_total: '9.06', grand_total: '154.06',
+      printed_supplier: { name: 'East Repair Inc.', kra_pin: null, phone: '0712 345 678', address: '1912 Harvest Lane' },
+    });
+    vi.mocked(invoicesApi.get).mockResolvedValue(inv);
+    vi.mocked(invoicesApi.addSupplier).mockResolvedValue({ ...inv, supplier: { id: 9, name: 'East Repair Inc.' } });
+    vi.mocked(invoicesApi.save).mockResolvedValue({ ...inv, supplier: { id: 9, name: 'East Repair Inc.' } });
+    renderPage();
+
+    const supplier = await screen.findByRole('combobox', { name: /^Supplier/ });
+    expect(supplier).toHaveValue('new');
+    expect(screen.getByText(/added to your supplier list when you save/i)).toBeInTheDocument();
+    expect(screen.getByText(/Tel 0712 345 678/)).toBeInTheDocument();
+
+    // The printed figures are 6.25%: choose 16% and calculate.
+    expect(screen.getByText(/work out at 6.25%/)).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText('VAT rate'), '16');
+    await userEvent.click(screen.getByRole('button', { name: /calculate vat/i }));
+    expect(screen.getByLabelText('VAT (KES)')).toHaveValue('23.20');
+    expect(screen.getByLabelText('Total (KES)')).toHaveValue('168.20');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Today' }));
+    await userEvent.click(screen.getByRole('button', { name: /save changes/i }));
+    await waitFor(() => expect(invoicesApi.save).toHaveBeenCalled());
+    expect(invoicesApi.addSupplier).toHaveBeenCalledWith(5, { name: 'East Repair Inc.' });
+    expect(vi.mocked(invoicesApi.save).mock.calls[0]![1]).toMatchObject({ supplier_id: 9, vat_rate: '16', tax_total: '23.20', grand_total: '168.20' });
+  });
+
+  it('sets selling prices from the expected profit', async () => {
+    const inv = makeInvoice({ items: [{ ...makeInvoice().items[0]!, suggested: false, product: { ...makeInvoice().items[0]!.product!, selling_price: '300.00' } }] });
+    vi.mocked(invoicesApi.get).mockResolvedValue(inv);
+    vi.mocked(invoicesApi.save).mockResolvedValue(inv);
+    renderPage();
+    await screen.findByLabelText(/invoice number/i);
+    expect(screen.getByText(/Shelf price now/)).toBeInTheDocument();
+    // cost 245 before VAT, 25% markup = 306.25, + 16% VAT = 355.25 -> nearest KES 1 = 355
+    await userEvent.click(screen.getByRole('button', { name: /set selling prices/i }));
+    expect(screen.getByLabelText('Line 1 new selling price')).toHaveValue('355.00');
+    expect(screen.getByLabelText('Line 1 profit percentage')).toHaveValue('25');
+    await userEvent.clear(screen.getByLabelText('Line 1 new selling price'));
+    await userEvent.type(screen.getByLabelText('Line 1 new selling price'), '200');
+    expect(screen.getByText(/sell at a loss/)).toBeInTheDocument();
   });
 
   it('saves the corrections, then approves', async () => {

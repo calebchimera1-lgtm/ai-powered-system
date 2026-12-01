@@ -9,6 +9,10 @@ Where the settings come from, in order:
 1. the AI settings page (stored in the database, key encrypted), if an admin saved one;
 2. the server's .env file: AI_PROVIDER / AI_API_KEY / AI_MODEL / AI_BASE_URL, or the
    original ANTHROPIC_API_KEY (which still works exactly as before).
+
+A user may also save their own AI service (My account → My AI service) when the
+administrator allows it; their assistant questions then use it (see for_user()). Invoice
+reading always uses the shop's settings.
 """
 
 from __future__ import annotations
@@ -92,6 +96,14 @@ PROVIDERS: dict[str, Provider] = {
             model_hint="a model you have pulled, e.g. with 'ollama pull'",
         ),
         Provider(
+            "lmstudio",
+            "LM Studio (runs on your own computer)",
+            "http://localhost:1234/v1",
+            "https://lmstudio.ai",
+            needs_key=False,
+            model_hint="the model identifier shown in LM Studio",
+        ),
+        Provider(
             "custom",
             "Any other OpenAI-compatible service",
             "",
@@ -101,6 +113,10 @@ PROVIDERS: dict[str, Provider] = {
         ),
     ]
 }
+
+
+# Services that run on the user's own machine or network, reached at an address they give.
+LOCAL = frozenset({"ollama", "lmstudio"})
 
 
 @dataclass(frozen=True)
@@ -216,3 +232,73 @@ def assistant_enabled() -> bool:
 def invoice_reading_enabled() -> bool:
     c = current()
     return c is not None and c.invoice_reading
+
+
+# --- Personal settings -------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Policy:
+    """What the administrator allows for staff's own AI keys."""
+
+    personal_keys: bool = True
+    # Own addresses: local models (Ollama, LM Studio) and "any other" services. Off by
+    # default, because the server then connects to whatever address a user types.
+    personal_addresses: bool = False
+
+
+def policy(db) -> Policy:  # type: ignore[no-untyped-def]
+    from app.models import AISettings
+
+    row = db.get(AISettings, 1)
+    if row is None:
+        return Policy()
+    return Policy(row.allow_personal_keys, row.allow_personal_addresses)
+
+
+def needs_own_address(provider: str, base_url: str | None) -> bool:
+    """Would this personal setting make the server connect to an address the user chose?"""
+    if provider in LOCAL or provider == "custom":
+        return True
+    p = PROVIDERS.get(provider)
+    return bool(base_url) and (p is None or base_url.rstrip("/") != p.base_url)
+
+
+def personal(db, user_id: int) -> AIConfig | None:  # type: ignore[no-untyped-def]
+    """The user's own AI service, when they saved one and the administrator allows it."""
+    from app.ai.secrets import KeyUnreadable, decrypt
+    from app.models import UserAISettings
+
+    row = db.get(UserAISettings, user_id)
+    if row is None or not row.enabled:
+        return None
+    rules = policy(db)
+    if not rules.personal_keys:
+        return None
+    if needs_own_address(row.provider, row.base_url) and not rules.personal_addresses:
+        return None
+    provider = PROVIDERS.get(row.provider)
+    if provider is None:
+        return None
+    try:
+        key = decrypt(row.api_key_encrypted) if row.api_key_encrypted else ""
+    except KeyUnreadable:
+        logger.warning("User %s: saved AI key cannot be decrypted; using the shop's", user_id)
+        return None
+    base = (row.base_url or provider.base_url).rstrip("/")
+    if (provider.needs_key and not key) or (row.provider != "anthropic" and not base):
+        return None
+    return AIConfig(
+        provider=row.provider,
+        model=row.model,
+        api_key=key,
+        base_url=base,
+        effort="medium",
+        invoice_reading=False,
+        source="your own settings",
+    )
+
+
+def for_user(db, user_id: int) -> AIConfig | None:  # type: ignore[no-untyped-def]
+    """The AI service for this user's assistant questions: their own, else the shop's."""
+    return personal(db, user_id) or current()

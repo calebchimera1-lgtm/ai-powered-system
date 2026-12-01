@@ -49,18 +49,22 @@ class AISettingsOut(BaseModel):
     key_saved: bool
     key_hint: str | None
     key_unreadable: bool = False
+    allow_personal_keys: bool = True
+    allow_personal_addresses: bool = False
     providers: list[ProviderOut]
 
 
 class AISettingsIn(BaseModel):
     provider: str
-    model: str = Field(min_length=1, max_length=120)
+    model: str = Field(default="", max_length=120)
     base_url: str | None = Field(default=None, max_length=300)
     # Empty or missing keeps the saved key; send clear_key to remove it.
     api_key: str | None = Field(default=None, max_length=500)
     clear_key: bool = False
     effort: Effort = "medium"
     invoice_reading: bool = True
+    allow_personal_keys: bool = True
+    allow_personal_addresses: bool = False
 
 
 def _provider_list() -> list[ProviderOut]:
@@ -79,24 +83,51 @@ def _clean_url(url: str | None) -> str | None:
     return url
 
 
-def _config_from(body: AISettingsIn, saved_key: str) -> AIConfig:
-    if body.provider not in PROVIDERS:
+def build_config(
+    *,
+    provider: str,
+    model: str,
+    base_url: str | None,
+    api_key: str | None,
+    saved_key: str,
+    clear_key: bool = False,
+    effort: str = "medium",
+    invoice_reading: bool = True,
+    source: str = "settings page",
+) -> AIConfig:
+    """Check a settings form and turn it into the settings the AI calls use."""
+    if provider not in PROVIDERS:
         raise ValidationFailed("Choose one of the listed AI services.")
-    p = PROVIDERS[body.provider]
-    base = _clean_url(body.base_url) or p.base_url
-    if body.provider != "anthropic" and not base:
+    p = PROVIDERS[provider]
+    base = _clean_url(base_url) or p.base_url
+    if provider != "anthropic" and not base:
         raise ValidationFailed("Enter the service's address (its OpenAI-compatible API URL).")
-    key = "" if body.clear_key else ((body.api_key or "").strip() or saved_key)
+    key = "" if clear_key else ((api_key or "").strip() or saved_key)
     if p.needs_key and not key:
         raise ValidationFailed(f"Enter the API key from {p.label}.")
     return AIConfig(
-        provider=body.provider,
-        model=body.model.strip(),
+        provider=provider,
+        model=model.strip(),
         api_key=key,
         base_url=base.rstrip("/"),
+        effort=effort,
+        invoice_reading=invoice_reading,
+        source=source,
+    )
+
+
+def _config_from(body: AISettingsIn, saved_key: str) -> AIConfig:
+    if not body.model.strip():
+        raise ValidationFailed("Enter the model name the service expects.")
+    return build_config(
+        provider=body.provider,
+        model=body.model,
+        base_url=body.base_url,
+        api_key=body.api_key,
+        saved_key=saved_key,
+        clear_key=body.clear_key,
         effort=body.effort,
         invoice_reading=body.invoice_reading,
-        source="settings page",
     )
 
 
@@ -126,6 +157,8 @@ def _out(row: AISettings | None) -> AISettingsOut:
         key_saved=bool(key),
         key_hint=secrets.hint(key) if key else None,
         key_unreadable=unreadable,
+        allow_personal_keys=row.allow_personal_keys if row else True,
+        allow_personal_addresses=row.allow_personal_addresses if row else False,
         providers=_provider_list(),
     )
 
@@ -149,6 +182,8 @@ def save_ai_settings(body: AISettingsIn, user: Admin, db: DbSession, ctx: Ctx) -
     row.provider, row.model = config.provider, config.model
     row.base_url = _clean_url(body.base_url)
     row.effort, row.invoice_reading = config.effort, config.invoice_reading
+    row.allow_personal_keys = body.allow_personal_keys
+    row.allow_personal_addresses = body.allow_personal_addresses
     row.api_key_encrypted = secrets.encrypt(config.api_key) if config.api_key else None
     row.updated_by_id = user.id
     audit_service.record(
@@ -165,6 +200,8 @@ def save_ai_settings(body: AISettingsIn, user: Admin, db: DbSession, ctx: Ctx) -
             "model": row.model,
             "base_url": row.base_url,
             "key_changed": bool((body.api_key or "").strip()) or body.clear_key,
+            "allow_personal_keys": row.allow_personal_keys,
+            "allow_personal_addresses": row.allow_personal_addresses,
         },
     )
     db.commit()
@@ -229,3 +266,18 @@ def test_ai_settings(body: AISettingsIn, user: Admin, db: DbSession, ctx: Ctx) -
         model=model,
         milliseconds=int((time.perf_counter() - started) * 1000),
     )
+
+
+class ModelList(BaseModel):
+    models: list[str]
+
+
+@router.post("/models", response_model=ModelList, dependencies=[Depends(test_limit)])
+def find_models(body: AISettingsIn, _: Admin, db: DbSession) -> ModelList:
+    """List the models the service in the form offers (e.g. the models pulled in Ollama)."""
+    saved, _unused = _saved_key(db.get(AISettings, 1))
+    try:
+        config = _config_from(body.model_copy(update={"model": body.model or "-"}), saved)
+        return ModelList(models=llm.list_models(config))
+    except llm.AIUnavailable as exc:
+        raise ValidationFailed(str(exc)) from exc

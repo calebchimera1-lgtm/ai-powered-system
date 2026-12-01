@@ -31,7 +31,7 @@ from pydantic import ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.ai import claude, providers
+from app.ai import claude, llm, providers
 from app.ai.ocr import claude_reader, preprocessing
 from app.core.config import get_settings
 from app.core.exceptions import ConflictError, NotFoundError, PermissionDenied, ValidationFailed
@@ -645,10 +645,12 @@ def ask(
     ctx: RequestContext | None = None,
 ) -> tuple[AssistantConversation, list[AssistantMessage], list[AssistantProposal]]:
     """One question (optionally with a file) → one answer. Both are stored either way."""
-    if not providers.assistant_enabled():
+    config = providers.for_user(db, user.id)
+    if config is None:
         raise ConflictError(
             "The AI assistant is not set up: an administrator chooses an AI service and enters "
-            "its API key under Administration → AI settings.",
+            "its API key under Administration → AI settings, or you can use your own under "
+            "My account → My AI service.",
             code="ASSISTANT_NOT_CONFIGURED",
         )
     text = (text or "").strip()
@@ -686,8 +688,8 @@ def ask(
             kw: dict[str, Any] = {}
             if tools:
                 kw["tools"] = [t.schema() for t in tools]
-            response = claude.create(
-                max_tokens=MAX_TOKENS, system=_system(user, tools), messages=messages, **kw
+            response = llm.create_with(
+                config, max_tokens=MAX_TOKENS, system=_system(user, tools), messages=messages, **kw
             )
             for k, v in claude.usage_of(response).items():
                 used[k] += v

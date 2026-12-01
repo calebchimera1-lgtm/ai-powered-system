@@ -5,6 +5,7 @@ import { useState, type ReactNode } from 'react';
 import { authApi } from '@/api/auth';
 import type { SessionOut } from '@/api/types';
 import { useAuth } from '@/auth/AuthProvider';
+import { PERM } from '@/auth/permissions';
 import { Alert } from '@/components/ui/Alert';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -17,6 +18,7 @@ import { ChangePasswordForm } from '@/features/auth/ChangePasswordForm';
 import { errorMessage } from '@/lib/errors';
 import { describeUserAgent, formatDateTime } from '@/lib/format';
 
+import { MyAICard } from './MyAICard';
 import { TwoStepCard } from './TwoStepCard';
 
 function Detail({ label, value }: { label: string; value: ReactNode }) {
@@ -29,7 +31,7 @@ function Detail({ label, value }: { label: string; value: ReactNode }) {
 }
 
 export function AccountPage() {
-  const { user } = useAuth();
+  const { user, can } = useAuth();
   const toast = useToast();
   const qc = useQueryClient();
   const [revoking, setRevoking] = useState<SessionOut | null>(null);
@@ -49,7 +51,7 @@ export function AccountPage() {
 
   return (
     <>
-      <PageHeader title="My account" description="Your profile, password and signed-in devices." />
+      <PageHeader title="My account" description="Your profile, password, AI service and signed-in devices." />
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Profile" description="Ask an administrator to change these details.">
           <dl className="grid gap-4 sm:grid-cols-2">
@@ -74,6 +76,12 @@ export function AccountPage() {
         <div className="lg:col-span-2">
           <TwoStepCard />
         </div>
+
+        {can(PERM.ASSISTANT_USE) && (
+          <div id="my-ai" className="scroll-mt-20 lg:col-span-2">
+            <MyAICard />
+          </div>
+        )}
 
         <Card className="lg:col-span-2" title="Signed-in devices" description="Sign out any device you don't recognise.">
           {sessions.isLoading && <Spinner label="Loading…" />}

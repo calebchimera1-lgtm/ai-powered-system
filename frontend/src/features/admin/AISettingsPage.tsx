@@ -13,6 +13,8 @@ import { Spinner } from '@/components/ui/Spinner';
 import { useToast } from '@/components/ui/Toast';
 import { errorMessage } from '@/lib/errors';
 
+import { LocalModelHelp, ModelField } from './ModelField';
+
 // A hint is either an actual model name ("claude-opus-5-5") or advice ("a Gemini model name").
 function modelHint(hint?: string): string {
   if (!hint) return 'The exact model name from the service’s documentation.';
@@ -32,7 +34,7 @@ export function AISettingsPage() {
   const toast = useToast();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['ai-settings'], queryFn: aiSettingsApi.get });
-  const [form, setForm] = useState<AISettingsInput>({ provider: 'anthropic', model: '', base_url: '', api_key: '', effort: 'medium', invoice_reading: true });
+  const [form, setForm] = useState<AISettingsInput>({ provider: 'anthropic', model: '', base_url: '', api_key: '', effort: 'medium', invoice_reading: true, allow_personal_keys: true, allow_personal_addresses: false });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -50,6 +52,8 @@ export function AISettingsPage() {
       api_key: '',
       effort: d.effort ?? 'medium',
       invoice_reading: d.invoice_reading,
+      allow_personal_keys: d.allow_personal_keys,
+      allow_personal_addresses: d.allow_personal_addresses,
     });
   }, [q.data]);
 
@@ -135,14 +139,12 @@ export function AISettingsPage() {
                 onChange={(e) => { setForm({ ...form, provider: e.target.value, base_url: '', api_key: '' }); setErrors({}); setTest(null); }}
                 hint={provider?.key_url ? <a className="inline-flex items-center gap-1 text-brand-700 underline" href={provider.key_url} target="_blank" rel="noopener noreferrer">Get an API key from {provider.label.split(' (')[0]} <ExternalLink className="h-3 w-3" aria-hidden /></a> : 'Any service whose API follows OpenAI’s chat completions format.'}
               />
-              <Input
-                label="Model"
-                required
+              <ModelField
                 value={form.model}
-                onChange={(e) => setForm({ ...form, model: e.target.value })}
+                onChange={(v) => setForm({ ...form, model: v })}
                 error={errors.model}
                 hint={`${modelHint(provider?.model_hint)} Use a model that can read images if you want invoice reading.`}
-                autoComplete="off"
+                find={() => aiSettingsApi.models({ ...body(), model: form.model.trim() })}
               />
               <Input
                 label={provider?.needs_key === false ? 'API key (if the service needs one)' : 'API key'}
@@ -162,9 +164,10 @@ export function AISettingsPage() {
                 onChange={(e) => setForm({ ...form, base_url: e.target.value })}
                 error={errors.base_url}
                 placeholder={provider?.base_url || 'https://…/v1'}
-                hint={isCustom ? 'For example LM Studio (http://localhost:1234/v1), a company gateway, or another provider’s OpenAI-compatible URL.' : provider?.base_url ? `Leave empty to use ${provider.base_url}.` : 'Leave empty to use Anthropic’s own address.'}
+                hint={isCustom ? 'For example a company gateway, vLLM, LocalAI, or another provider’s OpenAI-compatible URL.' : provider?.base_url ? `Leave empty to use ${provider.base_url}.` : 'Leave empty to use Anthropic’s own address.'}
                 autoComplete="off"
               />
+              <LocalModelHelp provider={form.provider} />
               {form.provider === 'anthropic' && (
                 <Select label="How hard Claude thinks" value={form.effort} options={EFFORTS} onChange={(e) => setForm({ ...form, effort: e.target.value })} />
               )}
@@ -176,6 +179,22 @@ export function AISettingsPage() {
                   onChange={(e) => setForm({ ...form, invoice_reading: e.target.checked })}
                 />
               </div>
+              <fieldset className="space-y-2 rounded-lg border border-gray-200 p-3 md:col-span-2">
+                <legend className="px-1 text-sm font-medium text-gray-900">Staff’s own AI keys</legend>
+                <Checkbox
+                  label="Let staff use their own AI key for their assistant questions"
+                  description="Each person can then choose a service and enter their own key under My account → My AI service; their questions are billed to their key. Invoice reading always uses the settings above."
+                  checked={!!form.allow_personal_keys}
+                  onChange={(e) => setForm({ ...form, allow_personal_keys: e.target.checked })}
+                />
+                <Checkbox
+                  label="Also allow local models and own addresses (Ollama, LM Studio, any address)"
+                  description="Only allow this if you trust your staff: the server will connect to whatever address they enter, including computers on your own network."
+                  checked={!!form.allow_personal_addresses}
+                  disabled={!form.allow_personal_keys}
+                  onChange={(e) => setForm({ ...form, allow_personal_addresses: e.target.checked })}
+                />
+              </fieldset>
               {test && (
                 <div className="md:col-span-2">
                   <Alert tone={test.ok ? 'success' : 'error'}>

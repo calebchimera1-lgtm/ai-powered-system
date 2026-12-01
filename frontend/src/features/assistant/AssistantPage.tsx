@@ -122,6 +122,7 @@ export function AssistantPage() {
             ) : (
               <>An administrator chooses one and enters its key under Administration → AI settings.</>
             )}{' '}
+            You can also use your own key under <Link to="/account#my-ai" className="font-medium underline">My account → My AI service</Link>, if the administrator allows it.{' '}
             Until then, invoices are still read with the built-in OCR under Purchasing → Scan invoices.
           </Alert>
         </div>

@@ -72,6 +72,7 @@ class AssistantStatus(BaseModel):
     ai_invoice_reading: bool
     tools: list[str]
     can_see_all: bool
+    own_settings: bool = False  # answering with the user's own AI service
 
 
 class ConversationPage(Page[ConversationSummary]):

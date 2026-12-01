@@ -22,6 +22,7 @@ class ProductBrief(ORMModel):
     tracks_expiry: bool
     vat_rate: Decimal
     purchase_price: Decimal | None = None
+    selling_price: Decimal | None = None
 
 
 class InvoiceItemOut(ORMModel):
@@ -42,6 +43,8 @@ class InvoiceItemOut(ORMModel):
     batch_number: str | None
     expiry_date: date | None
     was_corrected: bool
+    selling_price: Decimal | None = None
+    profit_percent: Decimal | None = None
 
 
 class SupplierRef(ORMModel):
@@ -73,6 +76,11 @@ class InvoiceOut(ORMModel):
     tax_total: Decimal | None
     grand_total: Decimal | None
     prices_include_vat: bool
+    vat_rate: Decimal | None = None
+    due_date: date | None = None
+    original_fields: dict[str, Any] | None = None
+    # Supplier details as read from the document (for "Add as new supplier").
+    printed_supplier: dict[str, str | None] | None = None
     field_confidences: dict[str, float] | None
     flags: list[dict[str, Any]] | None
     reviewed_by: UserBrief | None
@@ -126,6 +134,9 @@ class ReviewLine(BaseModel):
     # Accept the matcher's suggested product for this line (default: yes, for API users
     # who send exactly what they mean; the review screen sends false until confirmed).
     confirm_product: bool = True
+    # New shelf price (incl. VAT) to set on the product when the invoice is approved.
+    selling_price: Money | None = None
+    profit_percent: Annotated[Decimal, Field(ge=-100, le=10000, decimal_places=2)] | None = None
 
 
 class InvoiceReview(BaseModel):
@@ -136,6 +147,8 @@ class InvoiceReview(BaseModel):
     tax_total: Money | None = None
     grand_total: Money | None = None
     prices_include_vat: bool = False
+    vat_rate: Annotated[Decimal, Field(ge=0, le=100, decimal_places=2)] | None = None
+    due_date: date | None = None
     items: list[ReviewLine] | None = Field(None, max_length=300)
 
     @field_validator("invoice_number")
@@ -143,6 +156,17 @@ class InvoiceReview(BaseModel):
     def _no(cls, v: str | None) -> str | None:
         v = (v or "").strip().upper()
         return v or None
+
+
+class InvoiceSupplierIn(BaseModel):
+    """Add the supplier printed on the invoice to the supplier list (values default to what
+    was read from the document)."""
+
+    name: str | None = Field(None, min_length=2, max_length=150)
+    kra_pin: str | None = Field(None, max_length=11)
+    phone: str | None = Field(None, max_length=30)
+    address: str | None = Field(None, max_length=500)
+    payment_terms_days: int = Field(30, ge=0, le=365)
 
 
 class InvoiceApprove(BaseModel):

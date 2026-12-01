@@ -11,6 +11,7 @@ from fastapi.responses import FileResponse
 
 from app.api.deps import Ctx, DbSession, Pagination, limit_per_user, require
 from app.core.config import get_settings
+from app.core.exceptions import PermissionDenied
 from app.core.permissions import P
 from app.models import User
 from app.schemas.common import Page
@@ -21,6 +22,7 @@ from app.schemas.invoices import (
     InvoiceReview,
     InvoiceStats,
     InvoiceSummary,
+    InvoiceSupplierIn,
 )
 from app.services import archive_service, invoice_service, job_service
 
@@ -31,6 +33,16 @@ Uploader = Annotated[User, Depends(require(P.INVOICES_UPLOAD))]
 ocr_limit = limit_per_user(20, 60, "Too many invoices in a minute. Wait a moment and retry.")
 Approver = Annotated[User, Depends(require(P.INVOICES_APPROVE))]
 Reader = Annotated[User, Depends(require(P.INVOICES_UPLOAD, P.INVOICES_APPROVE, any_of=True))]
+
+
+SupplierAdder = Annotated[User, Depends(require(P.SUPPLIERS_WRITE))]
+
+
+def _out(inv) -> InvoiceOut:  # type: ignore[no-untyped-def]
+    out = InvoiceOut.model_validate(inv)
+    if inv.status in ("NEEDS_REVIEW", "FAILED"):
+        out.printed_supplier = invoice_service.supplier_details(inv)
+    return out
 
 
 def summary(inv) -> InvoiceSummary:  # type: ignore[no-untyped-def]
@@ -57,7 +69,7 @@ async def upload(
     data = await file.read(invoice_service.MAX_BYTES + 1)
     inv = invoice_service.upload(db, data, file.filename or "", user, ctx)
     _run_inline_if_no_worker(db, background, inv.id)
-    return InvoiceOut.model_validate(inv)
+    return _out(inv)
 
 
 def _run_inline_if_no_worker(db: DbSession, background: BackgroundTasks, invoice_id: int) -> None:
@@ -89,7 +101,7 @@ def invoice_stats(_: Reader, db: DbSession) -> InvoiceStats:
 
 @router.get("/{invoice_id}", response_model=InvoiceOut)
 def get_invoice(invoice_id: int, _: Reader, db: DbSession) -> InvoiceOut:
-    return InvoiceOut.model_validate(invoice_service.get(db, invoice_id))
+    return _out(invoice_service.get(db, invoice_id))
 
 
 @router.get("/{invoice_id}/pages/{page}", response_class=FileResponse)
@@ -119,7 +131,20 @@ def save_review(
 ) -> InvoiceOut:
     """Save the reviewer's corrections. Stock is not changed until approval."""
     inv = invoice_service.get(db, invoice_id)
-    return InvoiceOut.model_validate(invoice_service.save_review(db, inv, body, user, ctx))
+    return _out(invoice_service.save_review(db, inv, body, user, ctx))
+
+
+@router.post("/{invoice_id}/supplier", response_model=InvoiceOut)
+def add_supplier(
+    invoice_id: int, body: InvoiceSupplierIn, user: SupplierAdder, db: DbSession, ctx: Ctx
+) -> InvoiceOut:
+    """Add the supplier printed on the invoice to the supplier list and link it.
+
+    An existing supplier with the same name or KRA PIN is linked instead of duplicated."""
+    if not ({P.INVOICES_UPLOAD.value, P.INVOICES_APPROVE.value} & user.permission_codes):
+        raise PermissionDenied("You do not have permission to review invoices.")
+    inv = invoice_service.get(db, invoice_id)
+    return _out(invoice_service.add_supplier(db, inv, body, user, ctx))
 
 
 @router.post("/{invoice_id}/approve", response_model=InvoiceOut)
@@ -128,14 +153,14 @@ def approve(
 ) -> InvoiceOut:
     """Receive the reviewed invoice into stock (creates a goods-received note)."""
     inv = invoice_service.get(db, invoice_id)
-    return InvoiceOut.model_validate(invoice_service.approve(db, inv, body, user, ctx))
+    return _out(invoice_service.approve(db, inv, body, user, ctx))
 
 
 @router.post("/{invoice_id}/archive", response_model=InvoiceOut)
 def archive(invoice_id: int, _: Approver, db: DbSession) -> InvoiceOut:
     """File (or re-try filing) an approved invoice in the document archive."""
     inv = invoice_service.get(db, invoice_id)
-    return InvoiceOut.model_validate(archive_service.retry(db, inv))
+    return _out(archive_service.retry(db, inv))
 
 
 @router.post("/{invoice_id}/reject", response_model=InvoiceOut)
@@ -143,7 +168,7 @@ def reject(
     invoice_id: int, body: InvoiceReject, user: Approver, db: DbSession, ctx: Ctx
 ) -> InvoiceOut:
     inv = invoice_service.get(db, invoice_id)
-    return InvoiceOut.model_validate(invoice_service.reject(db, inv, body.note, user, ctx))
+    return _out(invoice_service.reject(db, inv, body.note, user, ctx))
 
 
 @router.post(
@@ -155,4 +180,4 @@ def reprocess(
     """Read the document again (e.g. after adding the supplier or products)."""
     inv = invoice_service.reprocess(db, invoice_service.get(db, invoice_id), user, ctx)
     _run_inline_if_no_worker(db, background, inv.id)
-    return InvoiceOut.model_validate(inv)
+    return _out(inv)

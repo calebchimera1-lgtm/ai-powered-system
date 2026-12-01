@@ -45,12 +45,13 @@ def _out(db: DbSession, conv: AssistantConversation) -> ConversationOut:
 
 
 @router.get("/status", response_model=AssistantStatus)
-def status(user: Member) -> AssistantStatus:
-    config = providers.current()
+def status(user: Member, db: DbSession) -> AssistantStatus:
+    config = providers.for_user(db, user.id)
     return AssistantStatus(
         enabled=config is not None,
         model=config.model if config else None,
         provider=config.label if config else None,
+        own_settings=config is not None and config.source == "your own settings",
         ai_invoice_reading=providers.invoice_reading_enabled(),
         tools=[t.name for t in assistant_service.tools_for(user)],
         can_see_all=assistant_service.can_see_all(user),

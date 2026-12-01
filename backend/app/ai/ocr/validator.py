@@ -36,6 +36,7 @@ def check(
     quality_problems: list[str],
     price_alert_percent: Decimal = Decimal("10"),
     today: date | None = None,
+    vat_rate: Decimal | None = None,
 ) -> list[Flag]:
     today = today or date.today()
     flags: list[Flag] = []
@@ -120,7 +121,18 @@ def check(
             base = subtotal if not prices_include_vat else grand_total - tax_total
             if base > 0:
                 rate = tax_total / base * 100
-                if not any(abs(rate - r) <= 1 for r in (Decimal(16), Decimal(8))):
+                if vat_rate is not None:
+                    # The reviewer chose the rate: check the VAT figure against it.
+                    if abs(rate - vat_rate) > Decimal("0.5"):
+                        flags.append(
+                            Flag(
+                                "VAT_RATE_MISMATCH",
+                                "warning",
+                                f"VAT works out at {rate:.1f}%, not the {vat_rate:g}% chosen. "
+                                "Use “Calculate” next to the VAT rate, or check the figures.",
+                            )
+                        )
+                elif not any(abs(rate - r) <= 1 for r in (Decimal(16), Decimal(8))):
                     flags.append(
                         Flag(
                             "VAT_RATE_UNUSUAL",

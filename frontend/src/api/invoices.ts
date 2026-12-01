@@ -21,6 +21,8 @@ export interface InvoiceProduct {
   tracks_expiry: boolean;
   vat_rate: Decimal;
   purchase_price?: Decimal | null;
+  /** Shelf price, VAT included. */
+  selling_price?: Decimal | null;
 }
 
 export interface InvoiceItem {
@@ -41,6 +43,8 @@ export interface InvoiceItem {
   batch_number: string | null;
   expiry_date: string | null;
   was_corrected: boolean;
+  selling_price?: Decimal | null;
+  profit_percent?: Decimal | null;
 }
 
 export interface Invoice {
@@ -67,6 +71,13 @@ export interface Invoice {
   tax_total: Decimal | null;
   grand_total: Decimal | null;
   prices_include_vat: boolean;
+  /** VAT rate chosen by the reviewer (null: not chosen). */
+  vat_rate?: Decimal | null;
+  due_date?: string | null;
+  /** What the reader first read, before any correction. */
+  original_fields?: Record<string, unknown> | null;
+  /** Supplier details as printed, for "Add as a new supplier". */
+  printed_supplier?: PrintedSupplier | null;
   field_confidences: Record<string, number> | null;
   flags: InvoiceFlag[] | null;
   reviewed_by: UserBrief | null;
@@ -116,6 +127,8 @@ export interface ReviewLineInput {
   batch_number?: string | null;
   expiry_date?: string | null;
   confirm_product: boolean;
+  selling_price?: string | null;
+  profit_percent?: string | null;
 }
 
 export interface ReviewInput {
@@ -126,7 +139,16 @@ export interface ReviewInput {
   tax_total: string | null;
   grand_total: string | null;
   prices_include_vat: boolean;
+  vat_rate?: string | null;
+  due_date?: string | null;
   items: ReviewLineInput[];
+}
+
+export interface PrintedSupplier {
+  name: string | null;
+  kra_pin: string | null;
+  phone: string | null;
+  address: string | null;
 }
 
 export const invoicesApi = {
@@ -154,5 +176,8 @@ export const invoicesApi = {
     api.post<Invoice>(`/invoices/${id}/approve`, { note: note || null }).then((r) => r.data),
   reject: (id: number, note: string) => api.post<Invoice>(`/invoices/${id}/reject`, { note }).then((r) => r.data),
   reprocess: (id: number) => api.post<Invoice>(`/invoices/${id}/reprocess`).then((r) => r.data),
+  /** Add the supplier printed on the invoice (or link the existing one with that name/PIN). */
+  addSupplier: (id: number, body: { name?: string | null; kra_pin?: string | null; phone?: string | null; address?: string | null; payment_terms_days?: number }) =>
+    api.post<Invoice>(`/invoices/${id}/supplier`, body).then((r) => r.data),
   archive: (id: number) => api.post<Invoice>(`/invoices/${id}/archive`).then((r) => r.data),
 };

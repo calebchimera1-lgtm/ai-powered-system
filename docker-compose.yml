@@ -50,6 +50,10 @@ services:
       timeout: 5s
       retries: 12
       start_period: 15s
+    # Lets the app reach a model server on this computer (Ollama, LM Studio) at
+    # http://host.docker.internal:11434/v1 or :1234/v1 (AI settings).
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     mem_limit: 512m
 
   worker:
@@ -67,6 +71,10 @@ services:
     depends_on:
       api:
         condition: service_healthy   # api applies migrations first
+    # Lets the app reach a model server on this computer (Ollama, LM Studio) at
+    # http://host.docker.internal:11434/v1 or :1234/v1 (AI settings).
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     mem_limit: 768m
 
   web:

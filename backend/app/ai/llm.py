@@ -19,6 +19,7 @@ import json
 import logging
 from types import SimpleNamespace
 from typing import Any
+from urllib.parse import urlparse
 
 import anthropic
 import httpx
@@ -404,10 +405,62 @@ def _post(
     except httpx.TimeoutException as exc:
         raise AIUnavailable("The AI service took too long to answer. Please try again.") from exc
     except httpx.HTTPError as exc:
-        raise AIUnavailable(
-            f"{config.label} could not be reached at {config.base_url}. Check the address and the "
-            "server's internet connection."
-        ) from exc
+        raise AIUnavailable(_unreachable(config)) from exc
+
+
+def _unreachable(config: AIConfig) -> str:
+    message = (
+        f"{config.label} could not be reached at {config.base_url}. Check the address and the "
+        "server's internet connection."
+    )
+    host = (urlparse(config.base_url).hostname or "").lower()
+    if host in ("localhost", "127.0.0.1", "::1"):
+        message += (
+            " “localhost” means the machine the app's server runs on. Make sure the model "
+            "server is running there (for Ollama: “ollama serve”). If the app runs in Docker, "
+            "use http://host.docker.internal instead of localhost (for example "
+            "http://host.docker.internal:11434/v1), and let Ollama listen beyond localhost "
+            "with OLLAMA_HOST=0.0.0.0."
+        )
+    return message
+
+
+def list_models(config: AIConfig) -> list[str]:
+    """The model names the service offers (for "Find models"): pulled Ollama models, the
+    model loaded in LM Studio, or a hosted service's catalogue. Raises AIUnavailable."""
+    if config.is_anthropic:
+        try:
+            return sorted(m.id for m in _anthropic(config).models.list(limit=100))
+        except anthropic.AuthenticationError as exc:
+            raise AIUnavailable(f"{config.label} refused the API key.") from exc
+        except anthropic.APIError as exc:
+            raise AIUnavailable(f"{config.label} could not list its models: {exc}") from exc
+    headers = {"Authorization": f"Bearer {config.api_key}"} if config.api_key else {}
+    urls = [f"{config.base_url}/models"]
+    if config.provider == "ollama" and config.base_url.endswith("/v1"):
+        urls.append(config.base_url[: -len("/v1")] + "/api/tags")  # Ollama's own list
+    last: httpx.Response | None = None
+    for url in urls:
+        try:
+            resp = _http().get(url, headers=headers, timeout=15.0)
+        except httpx.HTTPError as exc:
+            raise AIUnavailable(_unreachable(config)) from exc
+        if resp.status_code < 400:
+            try:
+                data = resp.json()
+            except ValueError:
+                continue
+            items = data.get("data") or data.get("models") or []
+            names = {
+                str(m.get("id") or m.get("name") or m.get("model") or "")
+                for m in items
+                if isinstance(m, dict)
+            }
+            return sorted(n for n in names if n)
+        last = resp
+    if last is not None:
+        _raise_for(last, config)
+    raise AIUnavailable(f"{config.label} did not list any models.")
 
 
 def _raise_for(resp: httpx.Response, config: AIConfig) -> None:

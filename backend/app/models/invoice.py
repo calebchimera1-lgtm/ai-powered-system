@@ -13,6 +13,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    Numeric,
     String,
     Text,
     UniqueConstraint,
@@ -42,6 +43,9 @@ class Invoice(IdMixin, TimestampMixin, Base):
             text("upper(invoice_number)"),
             unique=True,
             postgresql_where=text("status = 'APPROVED'"),
+        ),
+        CheckConstraint(
+            "vat_rate IS NULL OR (vat_rate >= 0 AND vat_rate <= 100)", name="vat_rate_range"
         ),
         CheckConstraint(f"status IN {INVOICE_STATUSES!r}", name="status_valid"),
     )
@@ -84,6 +88,10 @@ class Invoice(IdMixin, TimestampMixin, Base):
     tax_total: Mapped[Decimal | None] = mapped_column(Money)
     grand_total: Mapped[Decimal | None] = mapped_column(Money)
     prices_include_vat: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # The VAT rate the reviewer chose (None: not chosen; the printed figures are checked
+    # against the usual Kenyan rates instead).
+    vat_rate: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
+    due_date: Mapped[date | None] = mapped_column(Date)
     field_confidences: Mapped[dict[str, float] | None] = mapped_column(JSONB)
     original_fields: Mapped[dict[str, Any] | None] = mapped_column(JSONB)  # OCR's own values
     flags: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB)
@@ -111,6 +119,7 @@ class InvoiceItem(IdMixin, Base):
     __tablename__ = "invoice_items"
     __table_args__ = (
         CheckConstraint(f"match_method IN {MATCH_METHODS!r}", name="match_method_valid"),
+        CheckConstraint("selling_price IS NULL OR selling_price >= 0", name="selling_price_ok"),
     )
 
     invoice_id: Mapped[int] = mapped_column(
@@ -133,6 +142,10 @@ class InvoiceItem(IdMixin, Base):
     arithmetic_ok: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     batch_number: Mapped[str | None] = mapped_column(String(50))
     expiry_date: Mapped[date | None] = mapped_column(Date)
+    # New shelf price (VAT-inclusive) to set on the product when the invoice is approved,
+    # and the profit percentage it was worked out from (for the record).
+    selling_price: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
+    profit_percent: Mapped[Decimal | None] = mapped_column(Numeric(7, 2))
     # The OCR's values before any human correction, kept to measure real-world accuracy.
     original: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     was_corrected: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)

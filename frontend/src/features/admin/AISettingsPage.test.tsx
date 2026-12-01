@@ -24,7 +24,9 @@ const providers = [
 
 const off: AISettings = {
   source: null, provider: null, provider_label: null, model: null, base_url: null, effort: 'medium',
-  invoice_reading: true, key_saved: false, key_hint: null, key_unreadable: false, providers,
+  invoice_reading: true, key_saved: false, key_hint: null, key_unreadable: false,
+      allow_personal_keys: true,
+      allow_personal_addresses: false, providers,
 };
 
 describe('AISettingsPage', () => {

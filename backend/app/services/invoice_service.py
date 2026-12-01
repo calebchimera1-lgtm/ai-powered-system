@@ -10,6 +10,7 @@ aliases and the audit entry all commit together or not at all.
 import hashlib
 import io
 import logging
+import re
 import uuid
 from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
@@ -26,6 +27,7 @@ from app.ai.ocr import claude_reader, engines, matcher, validator
 from app.ai.ocr.pipeline import process as run_pipeline
 from app.core.config import get_settings
 from app.core.exceptions import ConflictError, NotFoundError, ValidationFailed
+from app.core.permissions import P
 from app.models import (
     BackgroundJob,
     Invoice,
@@ -37,9 +39,16 @@ from app.models import (
     User,
 )
 from app.schemas.common import PageParams
-from app.schemas.invoices import InvoiceApprove, InvoiceReview
+from app.schemas.invoices import InvoiceApprove, InvoiceReview, InvoiceSupplierIn
 from app.schemas.procurement import GoodsReceivedCreate, GRNLine
-from app.services import archive_service, audit_service, job_service, procurement_service
+from app.schemas.suppliers import SupplierIn
+from app.services import (
+    archive_service,
+    audit_service,
+    catalog_service,
+    job_service,
+    procurement_service,
+)
 from app.services.audit_service import RequestContext
 
 logger = logging.getLogger(__name__)
@@ -381,6 +390,7 @@ def _refresh_flags(db: Session, inv: Invoice) -> None:
         ],
         quality_problems=(inv.quality or {}).get("problems", []),
         price_alert_percent=get_settings().price_change_alert_percent,
+        vat_rate=inv.vat_rate,
     )
     out = [f.as_dict() for f in flags]
     for i in inv.items:
@@ -472,10 +482,17 @@ def save_review(
         "tax_total",
         "grand_total",
         "prices_include_vat",
+        "vat_rate",
+        "due_date",
     ):
         if name in data.model_fields_set:
             setattr(inv, name, getattr(data, name))
     if data.items is not None:
+        if any(i.selling_price is not None for i in data.items) and not _can_set_prices(user):
+            raise ValidationFailed(
+                "Only staff who may edit products can set new selling prices. "
+                "Leave the selling prices empty, or ask a manager."
+            )
         product_ids = {i.product_id for i in data.items if i.product_id}
         found = (
             set(db.scalars(select(Product.id).where(Product.id.in_(product_ids))))
@@ -524,6 +541,8 @@ def save_review(
             item.product_id = line.product_id
             item.batch_number = line.batch_number
             item.expiry_date = line.expiry_date
+            item.selling_price = line.selling_price if line.product_id else None
+            item.profit_percent = line.profit_percent if item.selling_price is not None else None
             if item.original is not None and before != (
                 item.description,
                 item.quantity,
@@ -579,6 +598,11 @@ def approve(
             problems.append(f"{label}: enter the unit price")
         if item.product and item.product.tracks_expiry and not item.expiry_date:
             problems.append(f"{label}: enter the expiry date")
+    if any(i.selling_price is not None for i in inv.items) and not _can_set_prices(user):
+        problems.append(
+            "new selling prices are set, but you may not change product prices "
+            "(clear them, or ask a manager to approve)"
+        )
     if problems:
         raise ValidationFailed(
             "Before approving: " + "; ".join(problems) + ".",
@@ -619,6 +643,8 @@ def approve(
     inv.reviewed_by_id = user.id
     inv.reviewed_at = _now()
     inv.review_note = data.note
+
+    prices_updated = _apply_selling_prices(db, inv, user, ctx)
 
     # Learn this supplier's wording and codes for next time.
     for item in inv.items:
@@ -663,9 +689,120 @@ def approve(
             "lines": len(inv.items),
             "lines_corrected": sum(i.was_corrected for i in inv.items),
             "header_fields_corrected": corrected_fields,
+            "selling_prices_updated": prices_updated,
         },
     )
     archive_service.queue_invoice(db, inv)  # file it in the document archive, if set up
+    db.commit()
+    db.refresh(inv)
+    return inv
+
+
+def _can_set_prices(user: User) -> bool:
+    return P.PRODUCTS_WRITE.value in user.permission_codes
+
+
+def _apply_selling_prices(db: Session, inv: Invoice, user: User, ctx: RequestContext) -> int:
+    """Set the new shelf prices chosen on the review screen. Returns how many changed."""
+    changed = 0
+    for item in inv.items:
+        product = item.product
+        if item.selling_price is None or product is None:
+            continue
+        if product.selling_price == item.selling_price:
+            continue
+        before = product.selling_price
+        product.selling_price = item.selling_price
+        changed += 1
+        audit_service.record(
+            db,
+            action="product.price_changed",
+            actor=user,
+            ctx=ctx,
+            entity_type="product",
+            entity_id=product.id,
+            before={"selling_price": before},
+            after={
+                "selling_price": item.selling_price,
+                "profit_percent": item.profit_percent,
+                "from_invoice": inv.id,
+            },
+        )
+    return changed
+
+
+# --- Supplier from the document ----------------------------------------------------
+
+_PHONE = re.compile(r"(?:\+?254|0)[\s-]?[17]\d{2}[\s-]?\d{3}[\s-]?\d{3}")
+_ADDRESS = re.compile(
+    r"\b(p\.?\s?o\.?\s?box\b.*|\d{1,5}\s+\w+.*\b(street|st|road|rd|avenue|ave|lane)\b.*)", re.I
+)
+
+
+def supplier_details(inv: Invoice) -> dict[str, str | None]:
+    """The supplier's name, KRA PIN, phone and address as read from the document."""
+    head = (inv.ocr_text or "").splitlines()[:15]
+    phone = next((m.group(0) for line in head if (m := _PHONE.search(line))), None)
+    address = next(
+        (m.group(0).strip()[:500] for line in head if (m := _ADDRESS.search(line))), None
+    )
+    return {
+        "name": (inv.extracted_supplier_name or "").strip() or None,
+        "kra_pin": inv.kra_pin,
+        "phone": phone,
+        "address": address,
+    }
+
+
+def add_supplier(
+    db: Session, inv: Invoice, data: InvoiceSupplierIn, user: User, ctx: RequestContext
+) -> Invoice:
+    """Link the invoice to the supplier printed on it, adding that supplier if it is new.
+
+    A supplier with the same name (any letter case) or KRA PIN is reused, not duplicated."""
+    _editable(inv)
+    read = supplier_details(inv)
+    name = " ".join((data.name or read["name"] or "").split())
+    if len(name) < 2:
+        raise ValidationFailed(
+            "The supplier's name could not be read from the document. Type it in.",
+            details=[{"field": "name", "message": "required"}],
+        )
+    pin = data.kra_pin if data.kra_pin is not None else read["kra_pin"]
+    pin = (pin or "").strip().upper() or None
+    existing = db.scalar(select(Supplier).where(func.lower(Supplier.name) == name.lower()))
+    if existing is None and pin:
+        existing = db.scalar(select(Supplier).where(Supplier.kra_pin == pin))
+    if existing is not None:
+        supplier, created = existing, False
+    else:
+        values: dict[str, Any] = {
+            "name": name,
+            "kra_pin": pin,
+            "phone": data.phone if data.phone is not None else read["phone"],
+            "address": data.address if data.address is not None else read["address"],
+            "payment_terms_days": data.payment_terms_days,
+            "notes": f"Added from scanned invoice #{inv.id}.",
+        }
+        try:
+            payload = SupplierIn(**values)
+        except ValueError:
+            # A PIN or phone read badly from the paper must not block adding the supplier.
+            payload = SupplierIn(
+                name=name, payment_terms_days=data.payment_terms_days, notes=values["notes"]
+            )
+        supplier, created = catalog_service.create_supplier(db, payload, user, ctx), True
+    inv.supplier_id = supplier.id
+    _refresh_flags(db, inv)
+    audit_service.record(
+        db,
+        action="invoice.supplier_added" if created else "invoice.supplier_linked",
+        actor=user,
+        ctx=ctx,
+        entity_type="invoice",
+        entity_id=inv.id,
+        after={"supplier_id": supplier.id, "supplier": supplier.name, "new": created},
+    )
     db.commit()
     db.refresh(inv)
     return inv
