@@ -57,6 +57,8 @@ export interface AssistantStatus {
   enabled: boolean;
   model: string | null;
   provider: string | null;
+  /** True when the answer uses this person's own AI key. */
+  personal?: boolean;
   ai_invoice_reading: boolean;
   tools: string[];
   can_see_all: boolean;
@@ -105,6 +107,23 @@ export const aiSettingsApi = {
       )
       .then((r) => r.data),
 };
+
+/** A person's own AI key, used for their questions instead of the shop's provider. */
+export const myAiSettingsApi = {
+  get: () => api.get<AISettings>('/assistant/my-settings').then((r) => r.data),
+  save: (body: AISettingsInput) => api.put<AISettings>('/assistant/my-settings', body).then((r) => r.data),
+  remove: () => api.delete<AISettings>('/assistant/my-settings').then((r) => r.data),
+  models: (body: { provider: string; base_url: string; api_key: string | null }) =>
+    api.post<string[]>('/assistant/my-settings/models', body, { timeout: 60_000 }).then((r) => r.data),
+  test: () =>
+    api
+      .post<{ ok: boolean; provider: string | null; model: string | null; reply: string | null; error: string | null }>(
+        '/assistant/my-settings/test', null, { timeout: 120_000 },
+      )
+      .then((r) => r.data),
+};
+
+export type SettingsApi = typeof aiSettingsApi;
 
 export const assistantApi = {
   status: () => api.get<AssistantStatus>('/assistant/status').then((r) => r.data),

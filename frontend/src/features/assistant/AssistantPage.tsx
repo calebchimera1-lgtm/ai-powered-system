@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   FileText,
   History,
+  KeyRound,
   Loader2,
   MessageSquarePlus,
   Paperclip,
@@ -19,6 +20,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 
 import {
   assistantApi,
+  myAiSettingsApi,
   type AssistantMessage,
   type Conversation,
   type Proposal,
@@ -28,11 +30,13 @@ import { PERM } from '@/auth/permissions';
 import { Alert } from '@/components/ui/Alert';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { Modal } from '@/components/ui/Modal';
 import { PageHeader } from '@/components/ui/Card';
 import { useToast } from '@/components/ui/Toast';
 import { errorMessage } from '@/lib/errors';
 import { formatDateTime, formatKES } from '@/lib/format';
 
+import { AIProviderForm } from '../admin/AISettingsPage';
 import { checkFile } from '../invoices/InvoicesPage';
 import { MessageText } from './MessageText';
 
@@ -71,6 +75,7 @@ export function AssistantPage() {
   const convId = Number(params.get('c')) || null;
   const [everyone, setEveryone] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
+  const [keyOpen, setKeyOpen] = useState(false);
 
   const status = useQuery({ queryKey: ['assistant', 'status'], queryFn: assistantApi.status });
   const list = useQuery({
@@ -101,12 +106,13 @@ export function AssistantPage() {
     <>
       <PageHeader
         title="AI accounting assistant"
-        description={`Ask about sales, profit, expenses and stock, or attach a receipt or invoice to scan it. Every question, answer and action is logged.${status.data?.provider ? ` Using ${status.data.provider} · ${status.data.model}.` : ''}`}
+        description={`Ask about sales, profit, expenses and stock, or attach a receipt or invoice to scan it. Every question, answer and action is logged.${status.data?.provider ? ` Using ${status.data.provider} · ${status.data.model}${status.data.personal ? ' (your own key)' : ''}.` : ''}`}
         actions={
           <>
             <Button variant="secondary" className="lg:hidden" icon={<History className="h-4 w-4" />} onClick={() => setShowHistory((v) => !v)}>
               History
             </Button>
+            <Button variant="secondary" icon={<KeyRound className="h-4 w-4" />} onClick={() => setKeyOpen(true)}>My AI key</Button>
             <Button icon={<MessageSquarePlus className="h-4 w-4" />} onClick={() => open(null)}>New chat</Button>
           </>
         }
@@ -119,14 +125,14 @@ export function AssistantPage() {
             model on this computer through Ollama, or any other OpenAI-compatible service) and pastes
             its API key under <strong>Administration → AI settings</strong>. Until then, invoices are
             still read with the built-in OCR under Purchasing → Scan invoices.
-            {canConfigure && (
-              <span className="mt-2 block">
-                <Link to="/admin/ai-settings" className="font-semibold text-brand-700 underline">Set up the AI provider now</Link>
-              </span>
-            )}
+            <span className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+              {canConfigure && <Link to="/admin/ai-settings" className="font-semibold text-brand-700 underline">Set up the AI provider now</Link>}
+              <button type="button" onClick={() => setKeyOpen(true)} className="font-semibold text-brand-700 underline">Use my own AI key or a model on this computer</button>
+            </span>
           </Alert>
         </div>
       )}
+      {keyOpen && <MyKeyModal onClose={() => setKeyOpen(false)} />}
       <div className="grid min-w-0 gap-4 lg:grid-cols-[17rem_minmax(0,1fr)]">
         <aside className={clsx('min-w-0 rounded-xl border border-gray-200 bg-white shadow-card', showHistory ? 'block' : 'hidden lg:block')}>
           <div className="flex items-center justify-between gap-2 border-b border-gray-100 px-4 py-3">
@@ -431,5 +437,25 @@ function ProposalCard({ p, readOnly, conversationId }: { p: Proposal; readOnly: 
         </p>
       )}
     </div>
+  );
+}
+
+/** Each person may use their own AI key (any provider) or a model on this computer. */
+function MyKeyModal({ onClose }: { onClose: () => void }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const mine = useQuery({ queryKey: ['assistant', 'my-settings'], queryFn: myAiSettingsApi.get });
+  return (
+    <Modal open onClose={onClose} title="My AI key" size="xl"
+      description="Use your own key from any AI provider, or a free model running on this computer or on the shop’s network (Ollama, LM Studio). It is used only for your questions.">
+      {mine.error && <Alert tone="error">{errorMessage(mine.error)}</Alert>}
+      {mine.data && (
+        <AIProviderForm key={mine.data.updated_at ?? 'new'} saved={mine.data} api={myAiSettingsApi} personal toast={toast}
+          onSaved={(s) => {
+            qc.setQueryData(['assistant', 'my-settings'], s);
+            void qc.invalidateQueries({ queryKey: ['assistant', 'status'] });
+          }} />
+      )}
+    </Modal>
   );
 }

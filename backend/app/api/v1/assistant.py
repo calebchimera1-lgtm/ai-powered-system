@@ -50,12 +50,13 @@ def _out(db: DbSession, conv: AssistantConversation) -> ConversationOut:
 
 @router.get("/status", response_model=AssistantStatus)
 def status(user: Member) -> AssistantStatus:
-    cfg = llm.current()
+    cfg = llm.current(user.id)
     return AssistantStatus(
         enabled=cfg is not None,
         model=cfg.model if cfg else None,
         provider=cfg.label if cfg else None,
-        ai_invoice_reading=llm.invoice_reading_enabled(),
+        personal=bool(cfg and cfg.source == "personal"),
+        ai_invoice_reading=llm.invoice_reading_enabled(user.id),
         tools=[t.name for t in assistant_service.tools_for(user)],
         can_see_all=assistant_service.can_see_all(user),
     )
@@ -182,21 +183,33 @@ class TestOut(BaseModel):
     error: str | None = None
 
 
-def _settings_out(db: DbSession) -> AISettingsOut:
-    presets = [
-        Preset(id=k, label=v["label"], base_url=v["base_url"], needs_key=k != "ollama")
+def _presets() -> list[Preset]:
+    return [
+        Preset(id=k, label=v["label"], base_url=v["base_url"], needs_key=k not in llm.KEYLESS)
         for k, v in llm.PRESETS.items()
     ]
-    return AISettingsOut(**llm.saved_view(db), presets=presets)
 
 
-def _draft_config(db: DbSession, body: ModelsIn) -> llm.AIConfig:
+def _settings_out(db: DbSession) -> AISettingsOut:
+    return AISettingsOut(**llm.saved_view(db), presets=_presets())
+
+
+def _personal_out(db: DbSession, user: User) -> AISettingsOut:
+    view = llm.saved_view(db, llm.personal_key(user.id))
+    mine = llm.current(user.id)
+    view["active"] = mine.label if mine and mine.source == "personal" else None
+    shop = llm.current()
+    view["env_provider"] = shop.label if shop else None  # what is used without a own key
+    return AISettingsOut(**view, presets=_presets())
+
+
+def _draft_config(db: DbSession, body: ModelsIn, saved: llm.AIConfig | None = None) -> llm.AIConfig:
     """A config from the form; an empty key field means "the saved key"."""
     if body.provider not in llm.PRESETS:
         raise ValidationFailed("Unknown provider.")
     key = body.api_key
     if not key:
-        saved = llm.current()
+        saved = saved if saved is not None else llm.current()
         key = saved.api_key if saved and saved.provider == body.provider else ""
     try:
         base = (
@@ -206,7 +219,7 @@ def _draft_config(db: DbSession, body: ModelsIn) -> llm.AIConfig:
         )
     except ValueError as exc:
         raise ValidationFailed(str(exc)) from exc
-    if not key and body.provider not in ("ollama", "custom"):
+    if not key and body.provider not in llm.KEYLESS:
         raise ValidationFailed("Enter the API key first.")
     return llm.AIConfig(body.provider, "", key, base)
 
@@ -218,34 +231,7 @@ def get_ai_settings(_: Admin, db: DbSession) -> AISettingsOut:
 
 @router.put("/settings", response_model=AISettingsOut, dependencies=[Depends(settings_limit)])
 def save_ai_settings(body: AISettingsIn, user: Admin, db: DbSession, ctx: Ctx) -> AISettingsOut:
-    try:
-        llm.save(
-            db,
-            provider=body.provider,
-            model=body.model,
-            base_url=body.base_url,
-            api_key=body.api_key,
-            ai_invoice_reading=body.ai_invoice_reading,
-            user_id=user.id,
-        )
-    except ValueError as exc:
-        raise ValidationFailed(str(exc)) from exc
-    audit_service.record(
-        db,
-        action="settings.ai_provider",
-        actor=user,
-        ctx=ctx,
-        entity_type="setting",
-        entity_id="ai",
-        after={  # never the key itself
-            "provider": body.provider,
-            "model": body.model,
-            "base_url": body.base_url,
-            "key_changed": body.api_key is not None,
-            "ai_invoice_reading": body.ai_invoice_reading,
-        },
-    )
-    db.commit()
+    _save(db, body, user, ctx, llm.SETTING_KEY, "settings.ai_provider")
     return _settings_out(db)
 
 
@@ -279,6 +265,101 @@ def test_ai_settings(_: Admin) -> TestOut:
     cfg = llm.current()
     if cfg is None:
         return TestOut(ok=False, provider=None, model=None, error="No AI provider is set up yet.")
+    try:
+        r = llm.create(
+            config=cfg,
+            max_tokens=200,
+            messages=[{"role": "user", "content": "Reply with the single word: ready"}],
+        )
+    except llm.AIUnavailable as exc:
+        return TestOut(ok=False, provider=cfg.label, model=cfg.model, error=str(exc))
+    return TestOut(ok=True, provider=cfg.label, model=cfg.model, reply=llm.text_of(r)[:200])
+
+
+# --- A person's own AI key (any user of the assistant) -------------------------------------
+# Used for that person's questions (and invoices they upload) instead of the shop's
+# provider. Stored encrypted like the shop's key and never shown again.
+
+
+def _save(
+    db: DbSession, body: AISettingsIn, user: User, ctx: Ctx, setting_key: str, action: str
+) -> None:
+    try:
+        llm.save(
+            db,
+            provider=body.provider,
+            model=body.model,
+            base_url=body.base_url,
+            api_key=body.api_key,
+            ai_invoice_reading=body.ai_invoice_reading,
+            user_id=user.id,
+            setting_key=setting_key,
+        )
+    except ValueError as exc:
+        raise ValidationFailed(str(exc)) from exc
+    audit_service.record(
+        db,
+        action=action,
+        actor=user,
+        ctx=ctx,
+        entity_type="setting",
+        entity_id=setting_key,
+        after={  # never the key itself
+            "provider": body.provider,
+            "model": body.model,
+            "base_url": body.base_url,
+            "key_changed": body.api_key is not None,
+        },
+    )
+    db.commit()
+
+
+@router.get("/my-settings", response_model=AISettingsOut)
+def get_my_ai_settings(user: Member, db: DbSession) -> AISettingsOut:
+    return _personal_out(db, user)
+
+
+@router.put("/my-settings", response_model=AISettingsOut, dependencies=[Depends(settings_limit)])
+def save_my_ai_settings(body: AISettingsIn, user: Member, db: DbSession, ctx: Ctx) -> AISettingsOut:
+    _save(db, body, user, ctx, llm.personal_key(user.id), "settings.personal_ai_provider")
+    return _personal_out(db, user)
+
+
+@router.delete("/my-settings", response_model=AISettingsOut)
+def remove_my_ai_settings(user: Member, db: DbSession, ctx: Ctx) -> AISettingsOut:
+    llm.remove(db, llm.personal_key(user.id))
+    audit_service.record(
+        db,
+        action="settings.personal_ai_provider_removed",
+        actor=user,
+        ctx=ctx,
+        entity_type="setting",
+        entity_id=llm.personal_key(user.id),
+    )
+    db.commit()
+    return _personal_out(db, user)
+
+
+@router.post(
+    "/my-settings/models", response_model=list[str], dependencies=[Depends(settings_limit)]
+)
+def my_provider_models(body: ModelsIn, user: Member, db: DbSession) -> list[str]:
+    mine = llm.current(user.id)
+    try:
+        return llm.list_models(
+            _draft_config(db, body, mine if mine and mine.source == "personal" else None)
+        )
+    except llm.AIUnavailable as exc:
+        raise ValidationFailed(str(exc), code="AI_PROVIDER_ERROR") from exc
+
+
+@router.post("/my-settings/test", response_model=TestOut, dependencies=[Depends(settings_limit)])
+def test_my_ai_settings(user: Member) -> TestOut:
+    cfg = llm.current(user.id)
+    if cfg is None or cfg.source != "personal":
+        return TestOut(
+            ok=False, provider=None, model=None, error="You have not saved your own AI key."
+        )
     try:
         r = llm.create(
             config=cfg,

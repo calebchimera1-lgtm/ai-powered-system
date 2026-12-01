@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { assistantApi, type Conversation } from '@/api/assistant';
+import { assistantApi, myAiSettingsApi, type Conversation } from '@/api/assistant';
 import * as client from '@/api/client';
 import { makeUser, renderWithProviders } from '@/test/utils';
 
@@ -20,6 +20,8 @@ vi.mock('@/api/assistant', () => ({
     confirm: vi.fn(),
     cancel: vi.fn(),
   },
+  aiSettingsApi: {},
+  myAiSettingsApi: { get: vi.fn(), save: vi.fn(), remove: vi.fn(), models: vi.fn(), test: vi.fn() },
 }));
 
 const user = { id: 1, username: 'amina', full_name: 'Amina Wanjiru' };
@@ -101,6 +103,35 @@ describe('AssistantPage', () => {
     expect(screen.getByText('receipt.png')).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText('Your question'), 'Record this{Enter}');
     expect(assistantApi.ask).toHaveBeenCalledWith({ text: 'Record this', conversationId: undefined, file });
+  });
+});
+
+describe('My AI key', () => {
+  it('lets any user save their own key, for example a model on this computer', async () => {
+    vi.restoreAllMocks();
+    vi.mocked(assistantApi.conversations).mockResolvedValue({ items: [], total: 0, page: 1, page_size: 30, pages: 1 });
+    vi.mocked(assistantApi.status).mockResolvedValue({ enabled: false, model: null, ai_invoice_reading: false, tools: [], can_see_all: false, provider: null });
+    vi.mocked(myAiSettingsApi.get).mockResolvedValue({
+      provider: null, base_url: '', model: '', ai_invoice_reading: true, has_key: false, key_hint: null, key_unreadable: false,
+      updated_at: null, env_provider: null, active: null,
+      presets: [
+        { id: 'openai', label: 'OpenAI (ChatGPT)', base_url: 'https://api.openai.com/v1', needs_key: true },
+        { id: 'ollama', label: 'Ollama (model on this computer, no key)', base_url: 'http://host.docker.internal:11434/v1', needs_key: false },
+      ],
+    });
+    vi.mocked(myAiSettingsApi.models).mockResolvedValue(['llava']);
+    vi.mocked(myAiSettingsApi.save).mockResolvedValue({} as never);
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: /Use my own AI key/ }));
+    expect(await screen.findByText('Your own AI key')).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText('Provider'), 'ollama');
+    expect(screen.queryByLabelText('API key')).toBeNull(); // no key needed for a local model
+    await userEvent.click(screen.getByRole('button', { name: /Load models/ }));
+    await userEvent.click(await screen.findByRole('button', { name: 'llava' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Save$/ }));
+    await waitFor(() => expect(myAiSettingsApi.save).toHaveBeenCalledWith({
+      provider: 'ollama', model: 'llava', base_url: 'http://host.docker.internal:11434/v1', api_key: null, ai_invoice_reading: true,
+    }));
   });
 });
 

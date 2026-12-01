@@ -336,6 +336,8 @@ export interface StoreInfo {
   receipt_footer: string;
   currency: string;
   max_cashier_discount_percent: Decimal;
+  /** Default profit, as a % of the selling price before VAT, for suggested selling prices. */
+  default_margin_percent?: Decimal;
   /** True when the shop has Daraja credentials: the till can send M-Pesa payment prompts. */
   mpesa_stk_enabled?: boolean;
   /** Address of the document archive, when set up. */

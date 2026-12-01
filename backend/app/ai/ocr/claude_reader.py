@@ -17,6 +17,7 @@ import json
 import time
 from datetime import date
 from decimal import Decimal, InvalidOperation
+from typing import Any
 
 import cv2
 import numpy as np
@@ -203,7 +204,7 @@ def to_extraction(data: dict) -> Extraction:
     )
 
 
-def read(data: bytes, mime: str) -> tuple[DocumentRead, Extraction]:
+def read(data: bytes, mime: str, config: Any = None) -> tuple[DocumentRead, Extraction]:
     """Raises llm.AIUnavailable (or ValueError for an unreadable answer)."""
     started = time.perf_counter()
     steps: list[str] = []
@@ -234,6 +235,7 @@ def read(data: bytes, mime: str) -> tuple[DocumentRead, Extraction]:
             },
         }
     response = llm.create(
+        config=config,
         max_tokens=16000,
         json_schema=SCHEMA,
         messages=[{"role": "user", "content": [block, {"type": "text", "text": PROMPT}]}],

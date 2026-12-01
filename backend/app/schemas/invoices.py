@@ -22,6 +22,7 @@ class ProductBrief(ORMModel):
     tracks_expiry: bool
     vat_rate: Decimal
     purchase_price: Decimal | None = None
+    selling_price: Decimal | None = None
 
 
 class InvoiceItemOut(ORMModel):
@@ -145,9 +146,24 @@ class InvoiceReview(BaseModel):
         return v or None
 
 
+class PriceUpdate(BaseModel):
+    """A new shelf price (VAT included) for a product on the invoice, set at approval."""
+
+    product_id: int
+    selling_price: Decimal = Field(gt=0, le=Decimal("9999999"), decimal_places=2)
+
+
 class InvoiceApprove(BaseModel):
     purchase_order_id: int | None = None
     note: str | None = Field(None, max_length=500)
+    price_updates: list[PriceUpdate] = Field(default_factory=list, max_length=200)
+
+
+class SupplierFromDocument(BaseModel):
+    """Add the supplier printed on the invoice; empty values use what was read."""
+
+    name: str | None = Field(None, max_length=150)
+    kra_pin: str | None = Field(None, max_length=20)
 
 
 class InvoiceReject(BaseModel):

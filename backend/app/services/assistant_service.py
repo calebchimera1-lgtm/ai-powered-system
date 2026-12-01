@@ -645,10 +645,11 @@ def ask(
     ctx: RequestContext | None = None,
 ) -> tuple[AssistantConversation, list[AssistantMessage], list[AssistantProposal]]:
     """One question (optionally with a file) → one answer. Both are stored either way."""
-    if not llm.enabled():
+    config = llm.current(user.id)
+    if config is None:
         raise ConflictError(
-            "The AI assistant is not set up: an administrator chooses an AI provider and "
-            "enters its API key under Administration → AI settings.",
+            "The AI assistant is not set up: an administrator chooses an AI provider under "
+            "Administration → AI settings, or you add your own AI key on the assistant page.",
             code="ASSISTANT_NOT_CONFIGURED",
         )
     text = (text or "").strip()
@@ -684,6 +685,7 @@ def ask(
     try:
         for _ in range(MAX_ROUNDS):
             response = llm.create(
+                config=config,
                 max_tokens=MAX_TOKENS,
                 system=_system(user, tools),
                 messages=messages,

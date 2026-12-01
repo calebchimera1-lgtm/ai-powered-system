@@ -21,6 +21,8 @@ export interface InvoiceProduct {
   tracks_expiry: boolean;
   vat_rate: Decimal;
   purchase_price?: Decimal | null;
+  /** Current shelf price (VAT included). */
+  selling_price?: Decimal | null;
 }
 
 export interface InvoiceItem {
@@ -150,8 +152,13 @@ export const invoicesApi = {
   pageBlob: (id: number, page: number) =>
     api.get<Blob>(`/invoices/${id}/pages/${page}`, { responseType: 'blob' }).then((r) => r.data),
   save: (id: number, body: ReviewInput) => api.put<Invoice>(`/invoices/${id}`, body).then((r) => r.data),
-  approve: (id: number, note?: string) =>
-    api.post<Invoice>(`/invoices/${id}/approve`, { note: note || null }).then((r) => r.data),
+  approve: (id: number, note?: string, priceUpdates: { product_id: number; selling_price: string }[] = []) =>
+    api
+      .post<Invoice>(`/invoices/${id}/approve`, { note: note || null, price_updates: priceUpdates })
+      .then((r) => r.data),
+  /** Add the supplier printed on the invoice (or link the existing one) and select it. */
+  addSupplier: (id: number, body: { name?: string | null; kra_pin?: string | null }) =>
+    api.post<Invoice>(`/invoices/${id}/supplier`, body).then((r) => r.data),
   reject: (id: number, note: string) => api.post<Invoice>(`/invoices/${id}/reject`, { note }).then((r) => r.data),
   reprocess: (id: number) => api.post<Invoice>(`/invoices/${id}/reprocess`).then((r) => r.data),
   archive: (id: number) => api.post<Invoice>(`/invoices/${id}/archive`).then((r) => r.data),

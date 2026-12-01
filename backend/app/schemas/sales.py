@@ -133,6 +133,7 @@ class StoreInfo(BaseModel):
     receipt_footer: str
     currency: str
     max_cashier_discount_percent: Decimal
+    default_margin_percent: Decimal = Decimal("25")
     mpesa_stk_enabled: bool = False
     # Address of the document archive for the menu link, when set up.
     document_archive_url: str | None = None

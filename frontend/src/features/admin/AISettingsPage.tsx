@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, KeyRound, ListRestart, PlugZap, Save, Trash2, XCircle } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 
-import { aiSettingsApi, type AISettings } from '@/api/assistant';
+import { aiSettingsApi, type AISettings, type SettingsApi } from '@/api/assistant';
 import { Alert } from '@/components/ui/Alert';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -22,8 +22,9 @@ const HELP: Record<string, { url?: string; note: string }> = {
   deepseek: { url: 'https://platform.deepseek.com/api_keys', note: 'Low-cost models. Most DeepSeek models cannot read pictures, so switch off invoice reading below or choose another provider for it.' },
   openrouter: { url: 'https://openrouter.ai/keys', note: 'One key for models from many companies, some free.' },
   mistral: { url: 'https://console.mistral.ai/api-keys', note: 'Create a key in the Mistral console.' },
-  ollama: { note: 'Runs a model on this computer with no key and no internet. Install Ollama on the server, download a model that can read pictures, then load the models below.' },
-  custom: { note: 'Any service with an OpenAI-compatible API: enter its address (ending in /v1 for most), the key and the model name.' },
+  ollama: { url: 'https://ollama.com/download', note: 'Free models that run on this computer: no key, no internet, no cost per question. Install Ollama, download a model (for invoices, one that can read pictures), then press Load models. On another PC in the shop? Use its address, for example http://192.168.1.20:11434/v1.' },
+  lmstudio: { url: 'https://lmstudio.ai', note: 'Free models on this computer with a simple window to download them. In LM Studio, start the local server, then press Load models. Another PC: http://<its address>:1234/v1.' },
+  custom: { note: 'Any service with an OpenAI-compatible API, online (https://…) or on the shop’s network (http://192.168.…): enter its address (ending in /v1 for most), the key if it needs one, and the model name.' },
 };
 
 export function AISettingsPage() {
@@ -39,9 +40,10 @@ export function AISettingsPage() {
       />
       {settings.error && <Alert tone="error">{errorMessage(settings.error)}</Alert>}
       {settings.data && (
-        <Form
+        <AIProviderForm
           key={settings.data.updated_at ?? 'new'}
           saved={settings.data}
+          api={aiSettingsApi}
           onSaved={(s) => {
             qc.setQueryData(['ai-settings'], s);
             void qc.invalidateQueries({ queryKey: ['assistant'] });
@@ -54,7 +56,7 @@ export function AISettingsPage() {
   );
 }
 
-function Form({ saved, onSaved, toast }: { saved: AISettings; onSaved: (s: AISettings) => void; toast: ReturnType<typeof useToast> }) {
+export function AIProviderForm({ saved, onSaved, toast, api, personal = false }: { saved: AISettings; onSaved: (s: AISettings) => void; toast: ReturnType<typeof useToast>; api: SettingsApi; personal?: boolean }) {
   const [provider, setProvider] = useState(saved.provider ?? 'openai');
   const preset = saved.presets.find((p) => p.id === provider);
   const [baseUrl, setBaseUrl] = useState(saved.base_url || preset?.base_url || '');
@@ -80,34 +82,34 @@ function Form({ saved, onSaved, toast }: { saved: AISettings; onSaved: (s: AISet
 
   const save = useMutation({
     mutationFn: () =>
-      aiSettingsApi.save({
+      api.save({
         provider,
         model,
         base_url: provider === 'anthropic' ? '' : baseUrl,
-        api_key: key.trim() ? key.trim() : sameProvider || provider === 'ollama' ? null : '',
+        api_key: key.trim() ? key.trim() : sameProvider || !(saved.presets.find((p) => p.id === provider)?.needs_key ?? true) ? null : '',
         ai_invoice_reading: reading,
       }),
     onSuccess: (s) => {
       setKey('');
-      toast.success('AI settings saved', `${s.active ?? 'AI'} is now used.`);
+      toast.success(personal ? 'Your AI key is saved' : 'AI settings saved', `${s.active ?? 'AI'} is now used${personal ? ' for your questions' : ''}.`);
       onSaved(s);
     },
     onError: (e) => setProblem(errorMessage(e)),
   });
   const load = useMutation({
-    mutationFn: () => aiSettingsApi.models({ provider, base_url: baseUrl, api_key: key.trim() || null }),
+    mutationFn: () => api.models({ provider, base_url: baseUrl, api_key: key.trim() || null }),
     onSuccess: (list) => {
       setModels(list);
       setProblem(list.length ? null : 'The provider returned no models.');
     },
     onError: (e) => setProblem(errorMessage(e)),
   });
-  const test = useMutation({ mutationFn: aiSettingsApi.test });
+  const test = useMutation({ mutationFn: api.test });
   const remove = useMutation({
-    mutationFn: aiSettingsApi.remove,
+    mutationFn: api.remove,
     onSuccess: (s) => {
       setConfirmRemove(false);
-      toast.success('AI provider removed', 'The AI assistant is switched off.');
+      toast.success(personal ? 'Your AI key was removed' : 'AI provider removed', personal ? 'Your questions use the shop’s AI again.' : 'The AI assistant is switched off.');
       onSaved(s);
     },
   });
@@ -124,7 +126,7 @@ function Form({ saved, onSaved, toast }: { saved: AISettings; onSaved: (s: AISet
 
   return (
     <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-      <Card title="AI provider" description="The key is stored encrypted on the server and is never shown again, not even to administrators.">
+      <Card title={personal ? 'Your own AI key' : 'AI provider'} description={personal ? 'Used only for your own questions and the invoices you upload, instead of the shop’s AI. Stored encrypted on the server; never shown again.' : 'The key is stored encrypted on the server and is never shown again, not even to administrators.'}>
         <form onSubmit={onSubmit} className="space-y-4">
           {saved.key_unreadable && <Alert tone="warning">The saved key can no longer be read (the server’s secret changed). Paste the key again.</Alert>}
           {problem && <Alert tone="error">{problem}</Alert>}
@@ -193,7 +195,7 @@ function Form({ saved, onSaved, toast }: { saved: AISettings; onSaved: (s: AISet
           <div className="flex flex-wrap gap-2 pt-2">
             <Button type="submit" icon={<Save className="h-4 w-4" />} loading={save.isPending} disabled={!model.trim()}>Save</Button>
             {saved.provider && (
-              <Button type="button" variant="ghost" icon={<Trash2 className="h-4 w-4" />} onClick={() => setConfirmRemove(true)}>Remove AI provider</Button>
+              <Button type="button" variant="ghost" icon={<Trash2 className="h-4 w-4" />} onClick={() => setConfirmRemove(true)}>{personal ? 'Remove my key' : 'Remove AI provider'}</Button>
             )}
           </div>
         </form>
@@ -208,7 +210,9 @@ function Form({ saved, onSaved, toast }: { saved: AISettings; onSaved: (s: AISet
             {saved.has_key && <div className="flex justify-between gap-2"><dt className="text-gray-500">Key</dt><dd className="flex items-center gap-1"><KeyRound className="h-3.5 w-3.5" aria-hidden />{saved.key_hint ?? 'saved'}</dd></div>}
             {saved.updated_at && <div className="flex justify-between gap-2"><dt className="text-gray-500">Changed</dt><dd>{formatDateTime(saved.updated_at)}</dd></div>}
           </dl>
-          {!saved.provider && saved.env_provider && (
+          {personal ? (
+            <p className="mt-3 text-xs text-gray-500">{saved.env_provider ? `Without your own key you use the shop’s AI (${saved.env_provider}).` : 'The shop has no AI set up; your own key switches the assistant on for you.'}</p>
+          ) : !saved.provider && saved.env_provider && (
             <p className="mt-3 text-xs text-gray-500">Currently set in the server’s .env file ({saved.env_provider}). Saving here takes over from it.</p>
           )}
           <Button type="button" variant="secondary" className="mt-4 w-full" icon={<PlugZap className="h-4 w-4" />} loading={test.isPending} disabled={!saved.active} onClick={() => test.mutate()}>
@@ -233,8 +237,8 @@ function Form({ saved, onSaved, toast }: { saved: AISettings; onSaved: (s: AISet
 
       <ConfirmDialog
         open={confirmRemove}
-        title="Remove the AI provider?"
-        message="The saved key is deleted and the AI assistant is switched off. Invoices are read with the built-in OCR. Conversations already held are kept."
+        title={personal ? 'Remove your AI key?' : 'Remove the AI provider?'}
+        message={personal ? 'Your saved key is deleted. Your questions use the shop’s AI again (if it has one).' : 'The saved key is deleted and the AI assistant is switched off. Invoices are read with the built-in OCR. Conversations already held are kept.'}
         confirmLabel="Remove"
         loading={remove.isPending}
         onConfirm={() => remove.mutate()}

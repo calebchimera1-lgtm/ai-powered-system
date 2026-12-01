@@ -29,6 +29,8 @@ from app.core.secretbox import seal, unseal
 logger = logging.getLogger(__name__)
 
 SETTING_KEY = "ai"
+# Providers that can run without an API key (a model on this computer or network).
+KEYLESS = ("ollama", "lmstudio", "custom")
 
 # Provider presets shown in the settings page. `model` is only an example: the page can
 # load the provider's own list of models.
@@ -53,7 +55,16 @@ PRESETS: dict[str, dict[str, str]] = {
         "base_url": "http://host.docker.internal:11434/v1",
         "model": "",
     },
-    "custom": {"label": "Other OpenAI-compatible service", "base_url": "", "model": ""},
+    "lmstudio": {
+        "label": "LM Studio (model on this computer, no key)",
+        "base_url": "http://host.docker.internal:1234/v1",
+        "model": "",
+    },
+    "custom": {
+        "label": "Other OpenAI-compatible service (online or on your network)",
+        "base_url": "",
+        "model": "",
+    },
 }
 
 
@@ -67,7 +78,7 @@ class AIConfig:
     model: str
     api_key: str
     base_url: str = ""
-    source: str = "settings"  # "settings" (saved in the app) or "env"
+    source: str = "settings"  # "settings" (the shop's), "personal" (one user's) or "env"
     ai_invoice_reading: bool = True
 
     @property
@@ -92,6 +103,7 @@ def clear_cache() -> None:
     global _cache
     with _lock:
         _cache = None
+        _personal_cache.clear()
 
 
 def _from_env() -> AIConfig | None:
@@ -114,7 +126,7 @@ def _config_from(v: dict[str, Any]) -> AIConfig | None:
     if key is None:
         logger.warning("Saved AI key cannot be read (JWT_SECRET changed?); enter it again")
         return None
-    if not key and v.get("provider") not in ("ollama", "custom"):
+    if not key and v.get("provider") not in KEYLESS:
         return None
     return AIConfig(
         provider=v.get("provider", "custom"),
@@ -126,21 +138,50 @@ def _config_from(v: dict[str, Any]) -> AIConfig | None:
     )
 
 
-def current() -> AIConfig | None:
-    """The active AI configuration, or None when no provider is set up."""
-    global _cache
+def personal_key(user_id: int) -> str:
+    return f"ai:user:{user_id}"
+
+
+def _load(setting_key: str) -> tuple[bool, Any, dict[str, Any] | None]:
+    """(read ok, row stamp, value) for one settings row."""
     from app.core.database import SessionLocal
     from app.models import AppSetting
 
     try:
         with SessionLocal() as db:
-            row = db.get(AppSetting, SETTING_KEY)
-            stamp = row.updated_at if row is not None else None
-            value = dict(row.value) if row is not None else None
-    except Exception:  # database not ready: fall back to .env
+            row = db.get(AppSetting, setting_key)
+            if row is None:
+                return True, None, None
+            return True, row.updated_at, dict(row.value)
+    except Exception:  # database not ready
         logger.exception("Could not read the AI settings")
-        return _from_env()
-    if value is None:
+        return False, None, None
+
+
+_personal_cache: dict[int, tuple[Any, AIConfig | None]] = {}
+
+
+def current(user_id: int | None = None) -> AIConfig | None:
+    """The AI configuration to use: the person's own key when they saved one, else the
+    shop's (saved in the app, else .env). None when nothing is set up."""
+    global _cache
+    if user_id is not None:
+        ok, stamp, value = _load(personal_key(user_id))
+        if ok and value is not None:
+            with _lock:
+                hit = _personal_cache.get(user_id)
+            if hit is not None and hit[0] == stamp:
+                cfg = hit[1]
+            else:
+                cfg = _config_from(value)
+                if cfg is not None:
+                    cfg.source = "personal"
+                with _lock:
+                    _personal_cache[user_id] = (stamp, cfg)
+            if cfg is not None:
+                return cfg
+    ok, stamp, value = _load(SETTING_KEY)
+    if not ok or value is None:
         return _from_env()
     with _lock:
         if _cache is not None and _cache[0] == stamp:
@@ -151,12 +192,12 @@ def current() -> AIConfig | None:
     return cfg
 
 
-def enabled() -> bool:
-    return current() is not None
+def enabled(user_id: int | None = None) -> bool:
+    return current(user_id) is not None
 
 
-def invoice_reading_enabled() -> bool:
-    cfg = current()
+def invoice_reading_enabled(user_id: int | None = None) -> bool:
+    cfg = current(user_id)
     return cfg is not None and cfg.ai_invoice_reading
 
 
@@ -165,19 +206,33 @@ def validate_base_url(url: str) -> str:
     parts = urlparse(url)
     if parts.scheme not in ("http", "https") or not parts.netloc:
         raise ValueError("The address must start with https:// (or http:// for a local model).")
-    local = (parts.hostname or "") in ("localhost", "127.0.0.1", "host.docker.internal") or (
-        parts.hostname or ""
-    ).endswith(".local")
-    if parts.scheme == "http" and not local:
-        raise ValueError("Use https:// for an online provider, so the API key is encrypted.")
+    if parts.scheme == "http" and not is_local_host(parts.hostname or ""):
+        raise ValueError(
+            "Use https:// for an online provider, so the API key is encrypted. http:// is "
+            "allowed only for a model on this computer or on the shop's own network."
+        )
     return url
 
 
-def saved_view(db: Any) -> dict[str, Any]:
+def is_local_host(host: str) -> bool:
+    """This computer, the Docker host, or the shop's own network (private addresses)."""
+    import ipaddress
+
+    host = host.lower()
+    if host in ("localhost", "host.docker.internal") or host.endswith((".local", ".lan", ".home")):
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return "." not in host  # a bare name such as "ollama" (a container or LAN machine)
+    return ip.is_private or ip.is_loopback
+
+
+def saved_view(db: Any, setting_key: str = SETTING_KEY) -> dict[str, Any]:
     """What the settings page shows. Never includes the key itself."""
     from app.models import AppSetting
 
-    row = db.get(AppSetting, SETTING_KEY)
+    row = db.get(AppSetting, setting_key)
     v = dict(row.value) if row else {}
     key = unseal(v["api_key"]) if v.get("api_key") else None
     env = _from_env()
@@ -191,7 +246,7 @@ def saved_view(db: Any) -> dict[str, Any]:
         "key_unreadable": bool(v.get("api_key")) and key is None,
         "updated_at": row.updated_at if row else None,
         "env_provider": env.label if env else None,
-        "active": (current().label if current() else None),
+        "active": (active.label if (active := current()) else None),
     }
 
 
@@ -204,6 +259,7 @@ def save(
     api_key: str | None,
     ai_invoice_reading: bool,
     user_id: int,
+    setting_key: str = SETTING_KEY,
 ) -> None:
     """api_key None keeps the saved key; "" removes it."""
     from app.models import AppSetting
@@ -216,7 +272,7 @@ def save(
         base_url = validate_base_url(base_url or PRESETS[provider]["base_url"])
     if not model.strip():
         raise ValueError("Enter the model name (press “Load models” to choose from a list).")
-    row = db.get(AppSetting, SETTING_KEY)
+    row = db.get(AppSetting, setting_key)
     old = dict(row.value) if row else {}
     value = {
         "provider": provider,
@@ -229,17 +285,17 @@ def save(
         else (seal(api_key.strip()) if api_key.strip() else ""),
     }
     if row is None:
-        db.add(AppSetting(key=SETTING_KEY, value=value, updated_by_id=user_id))
+        db.add(AppSetting(key=setting_key, value=value, updated_by_id=user_id))
     else:
         row.value, row.updated_by_id = value, user_id
     db.flush()
     clear_cache()
 
 
-def remove(db: Any) -> None:
+def remove(db: Any, setting_key: str = SETTING_KEY) -> None:
     from app.models import AppSetting
 
-    row = db.get(AppSetting, SETTING_KEY)
+    row = db.get(AppSetting, setting_key)
     if row is not None:
         db.delete(row)
         db.flush()

@@ -1,10 +1,11 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { AlertTriangle, ArrowLeft, Check, CheckCircle2, Plus, RefreshCw, Trash2, XCircle, ZoomIn, ZoomOut } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Calculator, CalendarCheck, Check, CheckCircle2, Plus, RefreshCw, Trash2, UserPlus, XCircle, ZoomIn, ZoomOut } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 
 import { invoicesApi, type Invoice, type InvoiceFlag } from '@/api/invoices';
+import { salesApi } from '@/api/sales';
 import type { Product } from '@/api/types';
 import { useAuth } from '@/auth/AuthProvider';
 import { PERM } from '@/auth/permissions';
@@ -18,6 +19,8 @@ import { ProductPicker } from '@/components/ui/ProductPicker';
 import { Spinner } from '@/components/ui/Spinner';
 import { useToast } from '@/components/ui/Toast';
 import { useSupplierOptions } from '@/features/products/hooks';
+
+import { impliedRate, marginOf, suggestedPrice, vatAndTotal } from './pricing';
 import { errorMessage } from '@/lib/errors';
 import { formatDateTime, formatKES } from '@/lib/format';
 
@@ -144,6 +147,19 @@ function Review({ inv }: { inv: Invoice }) {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [rejectOpen, setRejectOpen] = useState(false);
   const [rejectNote, setRejectNote] = useState('');
+  const store = useQuery({ queryKey: ['store'], queryFn: salesApi.store, staleTime: 10 * 60_000, retry: false });
+  // VAT helper: work VAT and total out from the subtotal at a chosen rate.
+  const readRate = impliedRate(numOrNull(inv.subtotal), numOrNull(inv.tax_total));
+  const [vatRate, setVatRate] = useState(readRate === 8 || readRate === 0 ? String(readRate) : '16');
+  const [autoVat, setAutoVat] = useState(inv.tax_total === null);
+  // Selling prices from the expected profit, applied when the delivery is approved.
+  const [margin, setMargin] = useState<string | null>(null);
+  const [roundWhole, setRoundWhole] = useState(true);
+  const [prices, setPrices] = useState<Record<number, { on: boolean; price: string }>>({});
+  // Adding the printed supplier.
+  const [newSupplier, setNewSupplier] = useState(inv.extracted_supplier_name ?? '');
+  const [newPin, setNewPin] = useState(inv.kra_pin ?? '');
+  const [addingSupplier, setAddingSupplier] = useState(false);
 
   const editable = (inv.status === 'NEEDS_REVIEW' || inv.status === 'FAILED') && canAny(PERM.INVOICES_UPLOAD, PERM.INVOICES_APPROVE);
   const canApprove = can(PERM.INVOICES_APPROVE);
@@ -152,7 +168,18 @@ function Review({ inv }: { inv: Invoice }) {
   const lineFlags = (i: number) => flags.filter((f) => f.item === i);
   const headerFlags = flags.filter((f) => f.item === null || f.item === undefined);
 
-  const set = (patch: Partial<Draft>) => { setDraft((d) => ({ ...d, ...patch })); setDirty(true); };
+  const set = (patch: Partial<Draft>) => {
+    setDraft((d) => {
+      const next = { ...d, ...patch };
+      if (autoVat && ('subtotal' in patch)) Object.assign(next, computedTotals(next.subtotal, vatRate));
+      return next;
+    });
+    setDirty(true);
+  };
+  const applyVat = (rate: string, subtotal = draft.subtotal) => {
+    setDraft((d) => ({ ...d, ...computedTotals(subtotal, rate) }));
+    setDirty(true);
+  };
   const setLine = (key: string, patch: Partial<DraftLine>) => {
     setDraft((d) => ({ ...d, lines: d.lines.map((l) => (l.key === key ? { ...l, ...patch } : l)) }));
     setDirty(true);
@@ -192,8 +219,8 @@ function Review({ inv }: { inv: Invoice }) {
     const saved = await save();
     if (!saved) { setBusy(null); setConfirmOpen(false); return; }
     try {
-      const done = await invoicesApi.approve(inv.id);
-      toast.success('Invoice approved and goods received into stock');
+      const done = await invoicesApi.approve(inv.id, undefined, priceUpdates);
+      toast.success('Invoice approved and goods received into stock', priceUpdates.length ? `${priceUpdates.length} selling ${priceUpdates.length === 1 ? 'price' : 'prices'} updated.` : undefined);
       void qc.invalidateQueries({ queryKey: ['products'] });
       void qc.invalidateQueries({ queryKey: ['purchases'] });
       refresh(done);
@@ -250,6 +277,40 @@ function Review({ inv }: { inv: Invoice }) {
     return acc + (c !== null && q > 0 ? c * q : 0);
   }, 0);
 
+  const canPrice = editable && can(PERM.PRODUCTS_WRITE);
+  const marginValue = Number(margin ?? store.data?.default_margin_percent ?? 25);
+  const pricedLines = draft.lines.filter((l) => l.product).map((l) => {
+    const cost = costExclVat(l, draft.prices_include_vat);
+    const vat = Number(l.product!.vat_rate);
+    const suggested = suggestedPrice(cost, marginValue, vat, roundWhole);
+    const current = numOrNull(l.product!.selling_price ?? null);
+    const choice = prices[l.product!.id];
+    const chosen = choice?.price ?? (suggested !== null ? String(suggested) : '');
+    return { line: l, cost, vat, suggested, current, on: choice?.on ?? false, chosen };
+  });
+  const priceUpdates = canPrice
+    ? pricedLines
+        .filter((p) => p.on && Number(p.chosen) > 0)
+        .map((p) => ({ product_id: p.line.product!.id, selling_price: Number(p.chosen).toFixed(2) }))
+    : [];
+  const setPrice = (productId: number, patch: Partial<{ on: boolean; price: string }>, fallback: string) =>
+    setPrices((m) => ({ ...m, [productId]: { on: m[productId]?.on ?? false, price: m[productId]?.price ?? fallback, ...patch } }));
+  const addSupplier = async () => {
+    setAddingSupplier(true);
+    setError(null);
+    try {
+      const next = await invoicesApi.addSupplier(inv.id, { name: newSupplier.trim() || null, kra_pin: newPin.trim() || null });
+      qc.setQueryData(['invoice', inv.id], next);
+      void qc.invalidateQueries({ queryKey: ['suppliers'] });
+      if (next.supplier) setDraft((d) => ({ ...d, supplier_id: String(next.supplier!.id) }));
+      toast.success('Supplier added', `${next.supplier?.name} is selected for this invoice.`);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setAddingSupplier(false);
+    }
+  };
+
   return (
     <div className="grid gap-6 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
       <div className="xl:sticky xl:top-4 xl:self-start">
@@ -278,16 +339,60 @@ function Review({ inv }: { inv: Invoice }) {
                 options={supplierOptions} placeholder="Choose the supplier"
                 hint={inv.extracted_supplier_name ? `Printed: ${inv.extracted_supplier_name}${inv.kra_pin ? ` · PIN ${inv.kra_pin}` : ''}` : hint('supplier')}
                 className={lowCls('supplier')} />
+              {editable && !draft.supplier_id && can(PERM.SUPPLIERS_WRITE) && (
+                <div className="mt-2 rounded-lg border border-brand-200 bg-brand-50/60 p-3">
+                  <p className="text-sm font-medium text-gray-800">Not in your suppliers yet? Add it from the receipt:</p>
+                  <div className="mt-2 grid gap-2 sm:grid-cols-[minmax(0,1fr)_10rem_auto] sm:items-end">
+                    <Input label="Supplier name" value={newSupplier} onChange={(e) => setNewSupplier(e.target.value)} placeholder="Name as printed" />
+                    <Input label="KRA PIN (optional)" value={newPin} onChange={(e) => setNewPin(e.target.value.toUpperCase())} placeholder="P0…" />
+                    <Button type="button" icon={<UserPlus className="h-4 w-4" />} loading={addingSupplier} disabled={newSupplier.trim().length < 2} onClick={addSupplier}>Add supplier</Button>
+                  </div>
+                </div>
+              )}
             </div>
             <Input label="Invoice number" required value={draft.invoice_number} onChange={(e) => set({ invoice_number: e.target.value })} hint={hint('invoice_number')} className={lowCls('invoice_number')} />
-            <Input label="Invoice date" type="date" value={draft.invoice_date} onChange={(e) => set({ invoice_date: e.target.value })} hint={hint('invoice_date')} className={lowCls('invoice_date')} />
-            <Input label="Subtotal (KES)" inputMode="decimal" value={draft.subtotal} onChange={(e) => set({ subtotal: e.target.value })} hint={hint('subtotal')} className={lowCls('subtotal')} />
-            <Input label="VAT (KES)" inputMode="decimal" value={draft.tax_total} onChange={(e) => set({ tax_total: e.target.value })} hint={hint('tax_total')} className={lowCls('tax_total')} />
-            <Input label="Total (KES)" inputMode="decimal" value={draft.grand_total} onChange={(e) => set({ grand_total: e.target.value })} hint={hint('grand_total')} className={lowCls('grand_total')} />
+            <div>
+              <Input label="Invoice date" type="date" value={draft.invoice_date} onChange={(e) => set({ invoice_date: e.target.value })} hint={hint('invoice_date') ?? 'Type the date or pick it from the calendar.'} className={lowCls('invoice_date')} />
+              {editable && (
+                <button type="button" className="mt-1 inline-flex items-center gap-1 py-1 text-xs font-medium text-brand-700 hover:underline" onClick={() => set({ invoice_date: todayISO() })}>
+                  <CalendarCheck className="h-3.5 w-3.5" aria-hidden />Use today’s date
+                </button>
+              )}
+            </div>
+            <Input label="Subtotal (KES, before VAT)" inputMode="decimal" value={draft.subtotal} onChange={(e) => set({ subtotal: e.target.value })} hint={hint('subtotal')} className={lowCls('subtotal')} />
+            <Input label={`VAT (KES)${autoVat ? ` · ${vatRate}% worked out` : ''}`} inputMode="decimal" value={draft.tax_total} readOnly={autoVat} onChange={(e) => set({ tax_total: e.target.value })} hint={autoVat ? undefined : hint('tax_total')} className={autoVat ? '!bg-gray-50' : lowCls('tax_total')} />
+            <Input label="Total (KES)" inputMode="decimal" value={draft.grand_total} readOnly={autoVat} onChange={(e) => set({ grand_total: e.target.value })} hint={autoVat ? undefined : hint('grand_total')} className={autoVat ? '!bg-gray-50' : lowCls('grand_total')} />
             <label className="flex items-start gap-2 self-end pb-2 text-sm text-gray-700">
               <input type="checkbox" className="mt-0.5 h-4 w-4 rounded border-gray-300 text-brand-600" checked={draft.prices_include_vat} onChange={(e) => set({ prices_include_vat: e.target.checked })} />
               <span>Line prices include VAT<span className="block text-xs text-gray-500">Stock costs are recorded without VAT.</span></span>
             </label>
+            {editable && (
+              <div className="sm:col-span-2 flex flex-wrap items-end gap-3 rounded-lg bg-gray-50 p-3">
+                <label className="text-xs font-medium text-gray-600">VAT rate
+                  <select aria-label="VAT rate" value={vatRate} onChange={(e) => { setVatRate(e.target.value); if (autoVat) applyVat(e.target.value); }}
+                    className="mt-1 block h-9 rounded-lg border border-gray-300 bg-white px-2 text-sm">
+                    <option value="16">16% (standard)</option>
+                    <option value="8">8% (fuel)</option>
+                    <option value="0">0% (zero-rated or exempt)</option>
+                    {readRate !== null && ![16, 8, 0].includes(readRate) && <option value={String(readRate)}>{readRate}% (as printed)</option>}
+                  </select>
+                </label>
+                <Button type="button" size="sm" variant="secondary" icon={<Calculator className="h-4 w-4" />} onClick={() => applyVat(vatRate)} disabled={numOrNull(draft.subtotal) === null}>
+                  Work out VAT and total
+                </Button>
+                <Button type="button" size="sm" variant="ghost" onClick={() => { const sub = linesSubtotal(draft); set({ subtotal: sub.toFixed(2) }); applyVat(vatRate, sub.toFixed(2)); }} disabled={draft.lines.length === 0}>
+                  Subtotal from the lines
+                </Button>
+                <label className="ml-auto flex items-center gap-2 text-xs text-gray-700">
+                  <input type="checkbox" className="h-4 w-4 rounded border-gray-300 text-brand-600" checked={autoVat}
+                    onChange={(e) => { setAutoVat(e.target.checked); if (e.target.checked) applyVat(vatRate); }} />
+                  Always work out VAT and total
+                </label>
+                {readRate !== null && (
+                  <p className="w-full text-xs text-gray-500">The document shows VAT of {readRate}% of the subtotal.</p>
+                )}
+              </div>
+            )}
           </fieldset>
         </Card>
 
@@ -308,6 +413,56 @@ function Review({ inv }: { inv: Invoice }) {
             {check.matches === false && <span className="inline-flex items-center gap-1 text-amber-700"><AlertTriangle className="h-4 w-4" />{check.expectedLabel} on the invoice is {formatKES(check.expected)}</span>}
           </div>
         </Card>
+
+        {canPrice && pricedLines.length > 0 && (
+          <Card title="Selling prices" description="Work out shelf prices (VAT included) from the cost and the profit you expect. Ticked prices are saved when you approve." bodyClassName="p-0">
+            <div className="flex flex-wrap items-end gap-4 border-b border-gray-100 px-4 py-3 sm:px-5">
+              <label className="text-xs font-medium text-gray-600">Expected profit (% of price before VAT)
+                <span className="relative mt-1 block w-32">
+                  <input aria-label="Expected profit percent" inputMode="decimal" value={margin ?? String(Number(store.data?.default_margin_percent ?? 25))}
+                    onChange={(e) => { setMargin(e.target.value.replace(/[^\d.]/g, '')); setPrices({}); }}
+                    className="h-9 w-full rounded-lg border border-gray-300 px-2 pr-7 text-right text-sm tabular-nums" />
+                  <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-xs text-gray-400">%</span>
+                </span>
+              </label>
+              <label className="flex items-center gap-2 pb-2 text-xs text-gray-700">
+                <input type="checkbox" className="h-4 w-4 rounded border-gray-300 text-brand-600" checked={roundWhole} onChange={(e) => { setRoundWhole(e.target.checked); setPrices({}); }} />
+                Round up to whole shillings
+              </label>
+              <Button type="button" size="sm" variant="secondary" className="mb-1 ml-auto" onClick={() => setPrices(Object.fromEntries(pricedLines.filter((p) => p.suggested !== null).map((p) => [p.line.product!.id, { on: true, price: String(p.suggested) }])))}>
+                Use all suggested prices
+              </Button>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="min-w-full text-sm">
+                <thead className="bg-gray-50 text-left text-xs text-gray-500">
+                  <tr><th className="px-4 py-2 font-medium sm:pl-5">Update</th><th className="px-2 py-2 font-medium">Product</th><th className="px-2 py-2 text-right font-medium">Cost excl. VAT</th><th className="px-2 py-2 text-right font-medium">Now (profit)</th><th className="px-4 py-2 text-right font-medium sm:pr-5">New price (profit)</th></tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {pricedLines.map((p) => {
+                    const id = p.line.product!.id;
+                    const newMargin = marginOf(numOrNull(p.chosen), p.cost, p.vat);
+                    const nowMargin = marginOf(p.current, p.cost, p.vat);
+                    return (
+                      <tr key={p.line.key}>
+                        <td className="px-4 py-2 sm:pl-5"><input type="checkbox" aria-label={`Update the price of ${p.line.product!.name}`} className="h-4 w-4 rounded border-gray-300 text-brand-600" checked={p.on} disabled={!(Number(p.chosen) > 0)} onChange={(e) => setPrice(id, { on: e.target.checked }, p.chosen)} /></td>
+                        <td className="px-2 py-2"><span className="font-medium text-gray-900">{p.line.product!.name}</span><span className="block text-xs text-gray-500">VAT {Number(p.vat)}%</span></td>
+                        <td className="px-2 py-2 text-right tabular-nums">{p.cost !== null ? formatKES(p.cost) : '—'}</td>
+                        <td className={clsx('px-2 py-2 text-right tabular-nums', nowMargin !== null && nowMargin < marginValue && 'text-amber-700')}>{p.current !== null ? formatKES(p.current) : '—'}{nowMargin !== null && <span className="block text-xs">{nowMargin}%</span>}</td>
+                        <td className="px-4 py-2 text-right sm:pr-5">
+                          <input aria-label={`New price for ${p.line.product!.name}`} inputMode="decimal" value={p.chosen} onChange={(e) => setPrice(id, { price: e.target.value.replace(/[^\d.]/g, ''), on: true }, p.chosen)}
+                            className="h-9 w-28 rounded-lg border border-gray-300 px-2 text-right text-sm tabular-nums" />
+                          {newMargin !== null && <span className="block text-xs text-gray-500">{newMargin}% profit</span>}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <p className="border-t border-gray-100 px-4 py-2 text-xs text-gray-500 sm:px-5">Price before VAT = cost ÷ (1 − profit %), then VAT is added. {priceUpdates.length > 0 ? `${priceUpdates.length} ${priceUpdates.length === 1 ? 'price' : 'prices'} will be updated on approval.` : 'No prices will change unless you tick them.'}</p>
+          </Card>
+        )}
 
         {editable && (
           <div className="sticky bottom-0 z-10 -mx-4 border-t border-gray-200 bg-white/95 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-xl sm:border">
@@ -332,6 +487,7 @@ function Review({ inv }: { inv: Invoice }) {
           footer={<><Button variant="secondary" onClick={() => setConfirmOpen(false)} disabled={busy === 'approve'}>Cancel</Button><Button onClick={onApprove} loading={busy === 'approve'}>Approve and receive</Button></>}>
           <div className="space-y-3 text-sm text-gray-700">
             <p>{draft.lines.length} {draft.lines.length === 1 ? 'line' : 'lines'} from <strong>{supplierOptions.find((s) => s.value === draft.supplier_id)?.label}</strong>, invoice <strong>{draft.invoice_number}</strong>, will be added to stock at a cost of <strong className="tabular-nums">{formatKES(receivedTotal)}</strong> before VAT.</p>
+            {priceUpdates.length > 0 && <p>{priceUpdates.length} selling {priceUpdates.length === 1 ? 'price' : 'prices'} will be updated as chosen under Selling prices.</p>}
             <p>Average costs and supplier prices update, and a goods-received note is created. This cannot be undone from here; mistakes are corrected with a stock adjustment.</p>
           </div>
         </Modal>
@@ -357,7 +513,7 @@ function LineRow({ line: l, index, editable, pricesIncludeVat, flags, onChange, 
   const cost = costExclVat(l, pricesIncludeVat);
   const lowConf = editable && l.id !== null && l.confidence < LOW_CONFIDENCE && l.match_method !== 'MANUAL';
   const pick = (p: Product) => {
-    onChange({ product: { id: p.id, name: p.name, sku: p.sku, unit_of_measure: p.unit_of_measure, tracks_expiry: p.tracks_expiry, vat_rate: p.vat_rate, purchase_price: p.purchase_price ?? null }, suggested: false, match_method: 'MANUAL' });
+    onChange({ product: { id: p.id, name: p.name, sku: p.sku, unit_of_measure: p.unit_of_measure, tracks_expiry: p.tracks_expiry, vat_rate: p.vat_rate, purchase_price: p.purchase_price ?? null, selling_price: p.selling_price }, suggested: false, match_method: 'MANUAL' });
     setChanging(false);
   };
   const lineNo = index + 1;
@@ -430,4 +586,31 @@ function NumberField({ label, name, value, onChange, flagged, suffix }: { label:
       </span>
     </label>
   );
+}
+
+function numOrNull(v: string | null | undefined): number | null {
+  if (v === null || v === undefined || String(v).trim() === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+function todayISO(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function computedTotals(subtotal: string, rate: string): { tax_total: string; grand_total: string } | Record<string, never> {
+  const sub = numOrNull(subtotal);
+  if (sub === null) return {};
+  const { vat, total } = vatAndTotal(sub, Number(rate));
+  return { tax_total: vat.toFixed(2), grand_total: total.toFixed(2) };
+}
+
+/** What the lines add up to before VAT (line prices converted when they include VAT). */
+function linesSubtotal(d: Draft): number {
+  return Math.round(d.lines.reduce((acc, l) => {
+    const c = costExclVat(l, d.prices_include_vat);
+    const q = Number(l.quantity);
+    return acc + (c !== null && q > 0 ? c * q : 0);
+  }, 0) * 100) / 100;
 }

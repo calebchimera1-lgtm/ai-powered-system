@@ -63,6 +63,9 @@ class Settings(BaseSettings):
     default_vat_rate: Decimal = Decimal("16")
     # Cashiers may discount a sale by up to this percentage without a manager.
     max_cashier_discount_percent: Decimal = Decimal("10")
+    # Default profit (as a % of the selling price before VAT) used to suggest selling prices
+    # when an invoice is received. Staff can change it on each invoice.
+    default_margin_percent: Decimal = Decimal("25")
     # Supplier price changes larger than this are flagged on goods received.
     price_change_alert_percent: Decimal = Decimal("10")
 

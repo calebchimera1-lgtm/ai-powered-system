@@ -21,6 +21,7 @@ from app.schemas.invoices import (
     InvoiceReview,
     InvoiceStats,
     InvoiceSummary,
+    SupplierFromDocument,
 )
 from app.services import archive_service, invoice_service, job_service
 
@@ -120,6 +121,17 @@ def save_review(
     """Save the reviewer's corrections. Stock is not changed until approval."""
     inv = invoice_service.get(db, invoice_id)
     return InvoiceOut.model_validate(invoice_service.save_review(db, inv, body, user, ctx))
+
+
+@router.post("/{invoice_id}/supplier", response_model=InvoiceOut)
+def supplier_from_document(
+    invoice_id: int, body: SupplierFromDocument, user: Reader, db: DbSession, ctx: Ctx
+) -> InvoiceOut:
+    """Add the supplier printed on the invoice (or link the existing one) and select it."""
+    inv = invoice_service.get(db, invoice_id)
+    return InvoiceOut.model_validate(
+        invoice_service.supplier_from_document(db, inv, body, user, ctx)
+    )
 
 
 @router.post("/{invoice_id}/approve", response_model=InvoiceOut)

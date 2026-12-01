@@ -69,6 +69,7 @@ class AssistantStatus(BaseModel):
     enabled: bool
     model: str | None
     provider: str | None = None
+    personal: bool = False
     ai_invoice_reading: bool
     tools: list[str]
     can_see_all: bool

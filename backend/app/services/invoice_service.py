@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from PIL import Image, UnidentifiedImageError
+from pydantic import ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -25,7 +26,8 @@ from app.ai.llm import AIUnavailable
 from app.ai.ocr import claude_reader, engines, matcher, validator
 from app.ai.ocr.pipeline import process as run_pipeline
 from app.core.config import get_settings
-from app.core.exceptions import ConflictError, NotFoundError, ValidationFailed
+from app.core.exceptions import ConflictError, NotFoundError, PermissionDenied, ValidationFailed
+from app.core.permissions import P
 from app.models import (
     BackgroundJob,
     Invoice,
@@ -205,12 +207,13 @@ def _jsonable(v: Any) -> Any:
     return v
 
 
-def read(data: bytes, mime: str) -> tuple[Any, Any]:
+def read(data: bytes, mime: str, user_id: int | None = None) -> tuple[Any, Any]:
     """AI reading (a vision model) when it is set up, else Tesseract OCR. If the AI cannot
     answer, Tesseract reads the document instead and the reason is kept in the steps."""
-    if llm.invoice_reading_enabled():
+    config = llm.current(user_id)  # the shop's AI, or the uploader's own key
+    if config is not None and config.ai_invoice_reading:
         try:
-            return claude_reader.read(data, mime)
+            return claude_reader.read(data, mime, config)
         except (AIUnavailable, ValueError) as exc:
             logger.warning("AI invoice reading unavailable, using Tesseract: %s", exc)
             doc, ext = run_pipeline(data, mime)
@@ -239,7 +242,7 @@ def process(db: Session, invoice_id: int) -> dict[str, Any]:
     db.commit()
     try:
         data = (get_settings().storage_dir / inv.file_path).read_bytes()
-        doc, ext = read(data, inv.mime_type)
+        doc, ext = read(data, inv.mime_type, inv.uploaded_by_id)
     except Exception as exc:
         logger.exception("Invoice %s could not be processed", invoice_id)
         inv.status = "FAILED"
@@ -665,7 +668,77 @@ def approve(
             "header_fields_corrected": corrected_fields,
         },
     )
+    _apply_price_updates(db, inv, data, user, ctx)
     archive_service.queue_invoice(db, inv)  # file it in the document archive, if set up
+    db.commit()
+    db.refresh(inv)
+    return inv
+
+
+def _apply_price_updates(
+    db: Session, inv: Invoice, data: InvoiceApprove, user: User, ctx: RequestContext
+) -> None:
+    """New shelf prices chosen on the review screen (for example from the profit
+    calculator). Only for products on this invoice, and only for people who may edit
+    products; each change is in the audit log."""
+    if not data.price_updates:
+        return
+    if P.PRODUCTS_WRITE.value not in user.permission_codes:
+        raise PermissionDenied("You do not have permission to change selling prices.")
+    on_invoice = {i.product_id for i in inv.items}
+    for upd in data.price_updates:
+        if upd.product_id not in on_invoice:
+            raise ValidationFailed("A new price can only be set for products on this invoice.")
+        product = db.get(Product, upd.product_id)
+        new = upd.selling_price.quantize(Decimal("0.01"))
+        if product is None or product.selling_price == new:
+            continue
+        old = product.selling_price
+        product.selling_price = new
+        audit_service.record(
+            db,
+            action="product.price_from_invoice",
+            actor=user,
+            ctx=ctx,
+            entity_type="product",
+            entity_id=product.id,
+            before={"selling_price": str(old)},
+            after={"selling_price": str(new), "invoice_id": inv.id},
+        )
+
+
+def supplier_from_document(
+    db: Session, inv: Invoice, data: Any, user: User, ctx: RequestContext
+) -> Invoice:
+    """Add the supplier printed on the invoice (or link an existing one with the same name
+    or KRA PIN) and select it, so the reviewer does not have to type it."""
+    from app.schemas.suppliers import SupplierIn
+    from app.services import catalog_service
+
+    _editable(inv)
+    if P.SUPPLIERS_WRITE.value not in user.permission_codes:
+        raise PermissionDenied("You do not have permission to add suppliers.")
+    name = " ".join((data.name or inv.extracted_supplier_name or "").split())
+    # A name typed by the reviewer does not pick up the PIN read from the document.
+    raw_pin = data.kra_pin if data.name else (data.kra_pin or inv.kra_pin)
+    pin = (raw_pin or "").upper().replace(" ", "") or None
+    if len(name) < 2:
+        raise ValidationFailed("Type the supplier's name: it could not be read from the document.")
+    existing = db.scalar(select(Supplier).where(func.lower(Supplier.name) == name.lower()))
+    if existing is None and pin:
+        existing = db.scalar(select(Supplier).where(Supplier.kra_pin == pin))
+    if existing is None:
+        try:
+            existing = catalog_service.create_supplier(
+                db, SupplierIn(name=name, kra_pin=pin), user, ctx
+            )
+        except ValidationError as exc:
+            raise ValidationFailed(
+                "That KRA PIN does not look right; correct it or leave it empty."
+            ) from exc
+    inv.supplier_id = existing.id
+    inv.supplier_match_score = 100.0
+    _refresh_flags(db, inv)
     db.commit()
     db.refresh(inv)
     return inv

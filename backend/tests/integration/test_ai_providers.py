@@ -256,3 +256,71 @@ def test_removing_the_provider_switches_the_assistant_off(client: TestClient, en
     r = client.delete(SETTINGS, headers=env["admin"])
     assert r.status_code == 200 and r.json()["has_key"] is False
     assert not client.get("/api/v1/assistant/status", headers=env["officer"]).json()["enabled"]
+
+
+def test_any_user_can_use_their_own_key(client: TestClient, env, provider) -> None:
+    """No shop provider set: a staff member saves their own key and the assistant works for
+    them only."""
+    h, other = env["officer"], env["cashier"]
+    assert not client.get("/api/v1/assistant/status", headers=h).json()["enabled"]
+    r = client.put(
+        "/api/v1/assistant/my-settings",
+        headers=h,
+        json={
+            "provider": "groq",
+            "model": "mini",
+            "base_url": "",
+            "api_key": "gsk-personal-0000",
+            "ai_invoice_reading": True,
+        },
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["active"] == "Groq" and r.json()["key_hint"] == "…0000"
+    assert "gsk-personal" not in r.text
+    st = client.get("/api/v1/assistant/status", headers=h).json()
+    assert st["enabled"] and st["personal"] and st["model"] == "mini"
+    assert not client.get("/api/v1/assistant/status", headers=other).json()["enabled"]
+
+    provider.replies = [answer("Hello from your own key.")]
+    r = client.post("/api/v1/assistant/messages", headers=h, data={"text": "hi"})
+    assert r.json()["messages"][1]["content"] == "Hello from your own key."
+    assert provider.headers[-1]["authorization"] == "Bearer gsk-personal-0000"
+    provider.replies = [answer("ready")]
+    assert client.post("/api/v1/assistant/my-settings/test", headers=h).json()["ok"]
+    client.delete("/api/v1/assistant/my-settings", headers=h)
+    assert not client.get("/api/v1/assistant/status", headers=h).json()["enabled"]
+
+
+def test_own_key_overrides_the_shop_provider(client: TestClient, env, provider) -> None:
+    configure(client, env["admin"])
+    client.put(
+        "/api/v1/assistant/my-settings",
+        headers=env["officer"],
+        json={
+            "provider": "lmstudio",
+            "model": "local-model",
+            "base_url": "",
+            "api_key": None,
+            "ai_invoice_reading": True,
+        },
+    )
+    officer = client.get("/api/v1/assistant/status", headers=env["officer"]).json()
+    cashier = client.get("/api/v1/assistant/status", headers=env["cashier"]).json()
+    assert officer["provider"].startswith("LM Studio") and officer["model"] == "local-model"
+    assert cashier["provider"] == "OpenAI (ChatGPT)"
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://192.168.1.50:11434/v1",
+        "http://10.0.0.7:1234/v1",
+        "http://localhost:11434/v1",
+        "http://ollama:11434/v1",
+        "http://ai-pc.local:11434/v1",
+    ],
+)
+def test_local_network_models_may_use_http(client: TestClient, env, url) -> None:
+    r = configure(client, env["admin"], provider="ollama", base_url=url, api_key="")
+    assert r.status_code == 200, r.text
+    assert r.json()["active"].startswith("Ollama")

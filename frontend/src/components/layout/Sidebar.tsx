@@ -130,7 +130,7 @@ export function Sidebar({ mobileOpen, onClose }: { mobileOpen: boolean; onClose:
   return (
     <>
       {/* Desktop */}
-      <aside className="hidden w-64 shrink-0 flex-col border-r border-gray-200 bg-white lg:flex">
+      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-gray-200 bg-white lg:flex">
         <div className="flex h-16 items-center border-b border-gray-100 px-5">
           <Brand />
         </div>

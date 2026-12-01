@@ -117,7 +117,17 @@ You can receive a delivery in two ways.
 2. Wait a few seconds while it is read. When the shop has the AI switched on, the invoice
    is read by AI, which handles creased or tilted phone photos well;
    otherwise the built-in OCR reads it.
-3. **Check it against the paper**, field by field. Fields the system was unsure about are
+3. **Check it against the paper**, field by field. Helpers on this screen:
+   - **New supplier?** If the supplier is not in your list, its name (and KRA PIN, if printed)
+     is filled in from the receipt: press **Add supplier** and it is created and selected.
+   - **VAT:** choose the rate (16%, 8% or 0%) and press **Work out VAT and total**, or tick
+     **Always work out VAT and total** so they follow the subtotal. **Subtotal from the
+     lines** adds up the lines for you.
+   - **Date:** type it, pick it from the calendar, or press **Use today's date**.
+   - **Selling prices:** enter the profit you expect (% of the price before VAT; the shop's
+     default is filled in). Each product shows its cost, its current price and profit, and a
+     suggested new shelf price (VAT included, rounded up to whole shillings). Tick the ones
+     to change, or type your own price; they are saved when you approve. Fields the system was unsure about are
    highlighted. For each line:
    - "Suggested" means the system guessed the product from its name. Press **Confirm** if it is
      right, or **Change** to pick the right one.

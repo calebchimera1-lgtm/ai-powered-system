@@ -330,7 +330,8 @@ With an API key from **any AI provider** the system gets:
 | DeepSeek | platform.deepseek.com | Low cost; most models cannot read pictures |
 | OpenRouter | openrouter.ai/keys | One key for many companies' models |
 | Mistral AI | console.mistral.ai | |
-| Ollama | no key | A model on the server itself, no internet needed |
+| Ollama | no key (ollama.com) | Free models on this computer or another PC in the shop; no internet needed |
+| LM Studio | no key (lmstudio.ai) | Free models with a simple window; start its local server |
 | Any other | its documentation | Any service with an OpenAI-compatible API |
 
 2. Sign in as the Super Administrator and open **Administration → AI settings**.
@@ -340,6 +341,22 @@ With an API key from **any AI provider** the system gets:
 The key is stored **encrypted** in the database (with a key derived from `JWT_SECRET`) and is
 never shown again, not even to administrators; the page shows only its last four
 characters. If you ever change `JWT_SECRET`, enter the AI key again.
+
+### Each person's own key
+
+Anyone who uses the assistant can press **My AI key** on the assistant page and save their
+own key (any provider above) or point it at a model on their computer. It is used only for
+their questions and the invoices they upload, takes priority over the shop's provider, is
+stored encrypted the same way, and is never shown again. It works even when the shop has no
+provider set up.
+
+### Models on your own computer or network
+
+Choose **Ollama** or **LM Studio**: no key and no internet are needed, and questions cost
+nothing. For a model on another PC in the shop, use its address, for example
+`http://192.168.1.20:11434/v1` (plain `http://` is accepted only for this computer and the
+shop's own network; online providers must use `https://`). Press **Load models** to see the
+models installed there. For invoice reading choose one that can read pictures.
 
 ### Or set it in `.env`
 
