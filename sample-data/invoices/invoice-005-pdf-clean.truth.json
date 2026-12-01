@@ -2,7 +2,7 @@
   "file": "invoice-005-pdf-clean.pdf",
   "layout": "pdf",
   "condition": "clean",
-  "supplier_name": "Nairobi Wholesale Distributors (Demo)",
+  "supplier_name": "Nairobi Wholesale Distributors",
   "kra_pin": "P051111111A",
   "invoice_number": "INV-2026-33053",
   "invoice_date": "2026-10-24",
@@ -37,12 +37,12 @@
     }
   ],
   "text_lines": [
-    "NAIROBI WHOLESALE DISTRIBUTORS (DEMO)",
+    "NAIROBI WHOLESALE DISTRIBUTORS",
     "Enterprise Rd, Industrial Area, Kenya",
     "PIN: P051111111A",
     "TAX INVOICE",
     "Invoice No: INV-2026-33053 Date: 24.10.2026",
-    "Bill To: Smart Supermarket (Demo)",
+    "Bill To: Smart Supermarket",
     "Description Qty Unit Price Amount",
     "SUGAR LOOSE PER KG 25 101.72 2,543.00",
     "FLOUR MAIZE 2KG 36 145.69 5,244.84",

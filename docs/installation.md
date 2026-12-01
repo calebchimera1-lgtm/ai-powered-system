@@ -104,7 +104,7 @@ docker compose exec -e ENVIRONMENT=development api python -m scripts.seed_demo_c
 
 This creates:
 - one demo account per role, all with the password `Demo@2026!`
-- 10 demo products and 3 demo suppliers, all marked "(Demo)"
+- 10 demo products and 3 demo suppliers (invented names, prices and quantities)
 - 180 days of simulated trading, which takes about 2 minutes
 
 The worker then prepares a forecast and an irregularity scan. Sample invoices to try scanning

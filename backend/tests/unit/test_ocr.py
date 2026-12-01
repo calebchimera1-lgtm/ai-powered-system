@@ -84,7 +84,7 @@ CLASSIC = [
     "PIN: PO51111111A",
     "TAX INVOICE",
     "Invoice No: INV-2026-00412 Date: 31/10/2026",
-    "Bill To: Smart Supermarket (Demo)",
+    "Bill To: Smart Supermarket",
     "Customer PIN: P051999999Z",
     "Description Qty Unit Price Amount",
     "WHT SUGAR 2KG 24 201.50 4,836.00",
@@ -235,8 +235,8 @@ def test_unknown_product_is_not_forced() -> None:
 
 def test_supplier_matching_by_pin_then_name() -> None:
     sups = [
-        matcher.SupplierRef(1, "Nairobi Wholesale Distributors (Demo)", "P051111111A"),
-        matcher.SupplierRef(2, "Coast Household Supplies (Demo)", None),
+        matcher.SupplierRef(1, "Nairobi Wholesale Distributors", "P051111111A"),
+        matcher.SupplierRef(2, "Coast Household Supplies", None),
     ]
     assert matcher.match_supplier("P051111111A", None, [], sups)[:2] == (1, 100.0)
     sid, score, method = matcher.match_supplier(None, "COAST HOUSEHOLD SUPPLIES", [], sups)

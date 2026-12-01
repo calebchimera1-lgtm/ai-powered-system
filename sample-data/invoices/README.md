@@ -1,8 +1,7 @@
 # Sample supplier invoices (SYNTHETIC)
 
 **Every document in this folder is synthetic test data.** The suppliers, the PINs (for
-example `P051111111A`), the invoice numbers and the prices are invented, and each
-supplier name is marked "(Demo)". These are not real invoices and must not be used as
+example `P051111111A`), the invoice numbers and the prices are invented. These are not real invoices and must not be used as
 such.
 
 They were generated with:

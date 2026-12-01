@@ -50,7 +50,7 @@ At 768 px, Stock adjustments (842 px) and Users (847 px) also overflowed; both a
 | 11 | Broken buttons | Verified, none | Every button audited has an accessible name and an action; tap targets enlarged where they were under 32 px on phones. |
 | 12 | Success messages | Verified | All create/update/delete flows already confirm with a toast or inline message. |
 | 13 | Error messages | Fixed one gap | "Mark as read" / "Mark all as read" (page and bell) called the API without handling failure; they now show an error toast and are disabled while saving. All other forms already showed validation and server errors. |
-| 14 | Placeholder content | Verified, none | No lorem ipsum / TODO / "coming soon" text on any page. Demo records are already labelled "(Demo)". |
+| 14 | Placeholder content | Verified, none | No lorem ipsum / TODO / "coming soon" text on any page. Demonstration records are created only by explicit commands. |
 | 15 | Unused navigation | Verified | Every sidebar item leads to a working page and is shown only to roles that can open it. |
 | 16 | Mobile overflow | Fixed | See task 1; also the Returns receipt field was collapsing to 19 px tall on phones. |
 | 17 | Clickable logo | Done | Sidebar/drawer logo links to Home. |

@@ -35,7 +35,7 @@ describe('InvoiceReviewPage', () => {
     globalThis.URL.createObjectURL = vi.fn(() => 'blob:page');
     globalThis.URL.revokeObjectURL = vi.fn();
     vi.mocked(invoicesApi.pageBlob).mockResolvedValue(new Blob(['x'], { type: 'image/png' }));
-    vi.mocked(suppliersApi.list).mockResolvedValue({ items: [{ id: 3, name: 'Nairobi Wholesale (Demo)' }], total: 1, page: 1, page_size: 100, pages: 1 } as never);
+    vi.mocked(suppliersApi.list).mockResolvedValue({ items: [{ id: 3, name: 'Nairobi Wholesale' }], total: 1, page: 1, page_size: 100, pages: 1 } as never);
   });
 
   it('highlights unclear fields and requires the suggested product to be confirmed', async () => {
@@ -119,7 +119,7 @@ describe('upload pre-check', () => {
     const inv = makeInvoice({ supplier: null, extracted_supplier_name: 'East Repair Inc.', kra_pin: null });
     vi.mocked(invoicesApi.get).mockResolvedValue(inv);
     vi.mocked(invoicesApi.addSupplier).mockResolvedValue({ ...inv, supplier: { id: 9, name: 'East Repair Inc.' } });
-    vi.mocked(suppliersApi.list).mockResolvedValue({ items: [{ id: 3, name: 'Nairobi Wholesale (Demo)' }, { id: 9, name: 'East Repair Inc.' }], total: 2, page: 1, page_size: 100, pages: 1 } as never);
+    vi.mocked(suppliersApi.list).mockResolvedValue({ items: [{ id: 3, name: 'Nairobi Wholesale' }, { id: 9, name: 'East Repair Inc.' }], total: 2, page: 1, page_size: 100, pages: 1 } as never);
     renderPage();
     expect(await screen.findByLabelText('Supplier name')).toHaveValue('East Repair Inc.');
     await userEvent.click(screen.getByRole('button', { name: /Add supplier/ }));

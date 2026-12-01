@@ -39,11 +39,11 @@ FONTS = {
 }
 
 SUPPLIERS = [
-    ("Nairobi Wholesale Distributors (Demo)", "P051111111A", "Enterprise Rd, Industrial Area"),
-    ("Rift Valley Dairy Co-op (Demo)", "P052222222B", "Kenyatta Ave, Nakuru"),
-    ("Coast Household Supplies (Demo)", "P053333333C", "Moi Ave, Mombasa"),
+    ("Nairobi Wholesale Distributors", "P051111111A", "Enterprise Rd, Industrial Area"),
+    ("Rift Valley Dairy Co-op", "P052222222B", "Kenyatta Ave, Nakuru"),
+    ("Coast Household Supplies", "P053333333C", "Moi Ave, Mombasa"),
 ]
-BUYER = ("Smart Supermarket (Demo)", "P051999999Z")
+BUYER = ("Smart Supermarket", "P051999999Z")
 
 # catalogue name -> (supplier index, base cost excl. VAT, VAT rate, supplier-style names)
 PRODUCTS = {

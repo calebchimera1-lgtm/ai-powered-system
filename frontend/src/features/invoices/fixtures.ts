@@ -10,7 +10,7 @@ export function makeInvoice(overrides: Partial<Invoice> = {}): Invoice {
     page_count: 1, uploaded_by: { id: 1, username: 'amina', full_name: 'Amina Wanjiru' }, created_at: '2026-11-07T08:00:00Z',
     ocr_engine: 'tesseract', processing_ms: 900, processing_steps: ['paper outline found; perspective corrected'],
     quality: { score: 1, problems: [], skew_degrees: 0, document_detected: true }, error_message: null,
-    supplier: { id: 3, name: 'Nairobi Wholesale (Demo)' }, supplier_match_score: 100, extracted_supplier_name: 'NAIROBI WHOLESALE',
+    supplier: { id: 3, name: 'Nairobi Wholesale' }, supplier_match_score: 100, extracted_supplier_name: 'NAIROBI WHOLESALE',
     kra_pin: 'P051111111A', invoice_number: 'INV-1', invoice_date: '2026-11-05', subtotal: '2940.00', tax_total: '470.40',
     grand_total: '3410.40', prices_include_vat: false,
     field_confidences: { supplier: 1, invoice_number: 0.62, invoice_date: 0.95, subtotal: 0.95, tax_total: 0.95, grand_total: 0.95 },

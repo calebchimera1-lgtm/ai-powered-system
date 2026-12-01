@@ -2,7 +2,8 @@
 
     python -m scripts.seed_demo_users
 
-Accounts are created only if missing. All share the password in DEMO_PASSWORD
+Accounts are created only if missing (names from older versions that said "Demo" are
+updated). All share the password in DEMO_PASSWORD
 (default shown below). Never run this on a real store's database.
 """
 
@@ -15,20 +16,20 @@ from app.core.config import get_settings
 from app.core.database import SessionLocal
 from app.core.permissions import RoleName
 from app.core.security import hash_password
-from app.models import User
+from app.models import Supplier, User
 from app.services import audit_service
 from app.services.rbac_service import get_role, sync_roles_and_permissions
 
 DEMO_USERS = [
-    ("admin", "Amina Wanjiru (Demo Admin)", "admin@example.com", RoleName.SUPER_ADMIN),
-    ("manager", "Brian Otieno (Demo Manager)", "manager@example.com", RoleName.STORE_MANAGER),
+    ("admin", "Amina Wanjiru (Admin)", "admin@example.com", RoleName.SUPER_ADMIN),
+    ("manager", "Brian Otieno (Manager)", "manager@example.com", RoleName.STORE_MANAGER),
     (
         "inventory",
-        "Cynthia Mutua (Demo Inventory Officer)",
+        "Cynthia Mutua (Inventory Officer)",
         "inventory@example.com",
         RoleName.INVENTORY_OFFICER,
     ),
-    ("cashier", "David Kiprop (Demo Cashier)", "cashier@example.com", RoleName.CASHIER),
+    ("cashier", "David Kiprop (Cashier)", "cashier@example.com", RoleName.CASHIER),
 ]
 
 
@@ -40,8 +41,13 @@ def main() -> int:
     with SessionLocal() as db:
         sync_roles_and_permissions(db)
         for username, name, email, role_name in DEMO_USERS:
-            if db.scalar(select(User).where(User.username == username)):
-                print(f"  exists   {username}")
+            existing = db.scalar(select(User).where(User.username == username))
+            if existing:
+                if "(Demo " in existing.full_name:  # created by an earlier version
+                    existing.full_name = name
+                    print(f"  renamed  {username:<10} -> {name}")
+                else:
+                    print(f"  exists   {username}")
                 continue
             user = User(
                 username=username,
@@ -63,6 +69,12 @@ def main() -> int:
                 details="demo seed",
             )
             print(f"  created  {username:<10} ({role_name.value})")
+        # Suppliers seeded by an earlier version were named "... (Demo)".
+        for sup in db.scalars(select(Supplier).where(Supplier.name.like("% (Demo)"))):
+            new = sup.name.removesuffix(" (Demo)")
+            if not db.scalar(select(Supplier.id).where(Supplier.name == new)):
+                sup.name = new
+                print(f"  renamed  supplier -> {new}")
         db.commit()
     print(f"Demo password for all accounts: {password}")
     return 0

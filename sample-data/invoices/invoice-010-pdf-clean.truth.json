@@ -2,7 +2,7 @@
   "file": "invoice-010-pdf-clean.pdf",
   "layout": "pdf",
   "condition": "clean",
-  "supplier_name": "Nairobi Wholesale Distributors (Demo)",
+  "supplier_name": "Nairobi Wholesale Distributors",
   "kra_pin": "P051111111A",
   "invoice_number": "TI179046",
   "invoice_date": "2026-10-25",
@@ -29,12 +29,12 @@
     }
   ],
   "text_lines": [
-    "NAIROBI WHOLESALE DISTRIBUTORS (DEMO)",
+    "NAIROBI WHOLESALE DISTRIBUTORS",
     "Enterprise Rd, Industrial Area, Kenya",
     "PIN: P051111111A",
     "TAX INVOICE",
     "Invoice No: TI179046 Date: 25-10-2026",
-    "Bill To: Smart Supermarket (Demo)",
+    "Bill To: Smart Supermarket",
     "Description Qty Unit Price Amount",
     "MAIZE FLOUR 2KG 10 147.96 1,479.60",
     "VEG COOKING OIL 1LT 48 277.35 13,312.80",

@@ -2,7 +2,7 @@
   "file": "invoice-008-receipt-scan.jpg",
   "layout": "receipt",
   "condition": "scan",
-  "supplier_name": "Coast Household Supplies (Demo)",
+  "supplier_name": "Coast Household Supplies",
   "kra_pin": "P053333333C",
   "invoice_number": "INV-2026-09405",
   "invoice_date": "2026-10-31",
@@ -29,7 +29,7 @@
     }
   ],
   "text_lines": [
-    "COAST HOUSEHOLD SUPPLIES (DEMO)",
+    "COAST HOUSEHOLD SUPPLIES",
     "Moi Ave, Mombasa",
     "PIN: P053333333C",
     "CASH SALE RECEIPT",

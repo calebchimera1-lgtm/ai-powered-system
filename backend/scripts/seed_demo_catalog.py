@@ -6,7 +6,7 @@
 Creates categories, demo suppliers and the products named in the project brief (sugar,
 rice, cooking oil, maize flour, milk, bread, soap, bottled water) plus a few more, with
 opening stock, expiry batches, and a couple of stock events so every screen has data.
-All names marked "(Demo)" and every price/quantity are invented, not real business data.
+Every name, price and quantity is invented (synthetic), not real business data.
 Barcodes use the in-store 20-prefix range, so they cannot clash with real products.
 
 Run seed_demo_users first. Refuses to run in production or if products already exist.
@@ -46,9 +46,9 @@ CATEGORIES = {
 }
 
 SUPPLIERS = [
-    ("Nairobi Wholesale Distributors (Demo)", "P051111111A", "Jane Achieng", "+254 711 000 101"),
-    ("Rift Valley Dairy Co-op (Demo)", "P052222222B", "Samuel Kiptoo", "+254 722 000 202"),
-    ("Coast Household Supplies (Demo)", "P053333333C", "Halima Said", "+254 733 000 303"),
+    ("Nairobi Wholesale Distributors", "P051111111A", "Jane Achieng", "+254 711 000 101"),
+    ("Rift Valley Dairy Co-op", "P052222222B", "Samuel Kiptoo", "+254 722 000 202"),
+    ("Coast Household Supplies", "P053333333C", "Halima Said", "+254 733 000 303"),
 ]
 
 # Illustrative VAT setting only (not tax advice): staples such as these are commonly

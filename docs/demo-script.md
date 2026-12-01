@@ -49,7 +49,7 @@ Sign in as `admin`.
 ### 2. The administrator registers a supplier · window 1 · 1 min
 
 1. **Purchasing → Suppliers → Add supplier**.
-2. Enter "Lakeview Traders (Demo)", a contact, a phone and a KRA PIN such as `P051234567Q`.
+2. Enter "Lakeview Traders", a contact, a phone and a KRA PIN such as `P051234567Q`.
 3. Save. Point out the three suppliers already there from the demo data.
 
 > **Say:** "The supplier's KRA PIN is what the invoice reader uses to recognise them."
@@ -65,7 +65,7 @@ Sign in as `admin`.
 ### 4. The AI extracts the invoice · window 2 · 2 min
 
 The review screen opens after a few seconds. Walk through it:
-- **Supplier:** Nairobi Wholesale Distributors (Demo), recognised by its PIN.
+- **Supplier:** Nairobi Wholesale Distributors, recognised by its PIN.
 - **Invoice details:** number SI/5040, date 24 Oct 2026, total KES 27,930.06.
 - **Lines:** three, white sugar 20, cooking oil 30 and rice 36, each matched to a catalogue
   product. "PISH RICE 2KG" matched *Pishori Rice 2kg* although the supplier abbreviates it.

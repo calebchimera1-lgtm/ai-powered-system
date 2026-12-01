@@ -2,7 +2,7 @@
   "file": "invoice-003-receipt-clean.jpg",
   "layout": "receipt",
   "condition": "clean",
-  "supplier_name": "Rift Valley Dairy Co-op (Demo)",
+  "supplier_name": "Rift Valley Dairy Co-op",
   "kra_pin": "P052222222B",
   "invoice_number": "SI/4598",
   "invoice_date": "2026-10-24",
@@ -37,7 +37,7 @@
     }
   ],
   "text_lines": [
-    "RIFT VALLEY DAIRY CO-OP (DEMO)",
+    "RIFT VALLEY DAIRY CO-OP",
     "Kenyatta Ave, Nakuru",
     "PIN: P052222222B",
     "CASH SALE RECEIPT",

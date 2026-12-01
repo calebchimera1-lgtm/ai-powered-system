@@ -44,7 +44,7 @@ def user_frame(days: int = 120, refunds: dict[int, int] | None = None) -> pd.Dat
         rows.append(
             {
                 "user_id": 7,
-                "name": "Demo Cashier",
+                "name": "Cashier",
                 "day": START + timedelta(days=i),
                 "refunds": float(n),
                 "refund_value": 120.0 * n,

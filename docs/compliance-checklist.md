@@ -13,7 +13,7 @@ checked by a lawyer before relying on them.
 | 3 | Cookie consent banner | Not needed | One strictly necessary HttpOnly sign-in cookie; no analytics, advertising or third-party cookies; nothing kept in browser storage. Explained in the privacy notice |
 | 4 | Age check at sign-up | Not applicable | No public sign-up: only the administrator creates accounts, for employees |
 | 5 | Delete account | Done | Administration → Users → *Erase personal data* for deactivated staff: name, username, e-mail, phone, password, sessions and IPs erased, and old audit snapshots redacted; sales and accounting records kept as tax law requires |
-| 6 | Remove fake reviews | Checked | The system shows no reviews, ratings or testimonials. Demo data is clearly marked "(Demo)" and only created by an explicit command |
+| 6 | Remove fake reviews | Checked | The system shows no reviews, ratings or testimonials. Demonstration data is invented and only created by an explicit command (`seed_demo_users`, `seed_demo_catalog`), refused in production |
 | 7 | Refund policy | Done | `RETURN_POLICY` setting printed on every receipt and shown in the terms; returns workflow with manager approval already exists |
 | 8 | Easy cancel button | Not applicable | No subscriptions or recurring charges. M-Pesa prompts can be declined on the customer's phone, and the till can cancel and use another method |
 | 9 | Audit third-party SDKs | Done | `npm audit --omit=dev`: 0 vulnerabilities; `pip-audit -r requirements.txt`: no known vulnerabilities. Outside services listed in the privacy notice |
