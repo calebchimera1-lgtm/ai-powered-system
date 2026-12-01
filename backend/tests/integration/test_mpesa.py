@@ -384,3 +384,10 @@ def test_rounded_up_cents_are_shown_as_change_due(client: TestClient, shop, mpes
     sale = pay_sale(client, h, shop["sugar"], pid["id"]).json()
     assert sale["grand_total"] == "244.50"
     assert sale["amount_tendered"] == "245.00" and sale["change_given"] == "0.50"
+
+
+def test_simulator_address_is_for_testing_only(monkeypatch) -> None:
+    s = get_settings()
+    monkeypatch.setattr(s, "mpesa_api_base_url", "http://daraja-sim:9100/")
+    assert daraja.DarajaClient(s).base == "http://daraja-sim:9100"
+    assert any("MPESA_API_BASE_URL" in p for p in production_config_problems(s))

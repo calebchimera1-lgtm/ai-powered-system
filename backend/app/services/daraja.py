@@ -38,7 +38,8 @@ class DarajaClient:
         self, settings: Settings | None = None, transport: httpx.BaseTransport | None = None
     ):
         self.settings = settings or get_settings()
-        self.base = BASE_URLS[self.settings.mpesa_environment]
+        # MPESA_API_BASE_URL points at a Daraja simulator for demonstrations and tests.
+        self.base = (self.settings.mpesa_api_base_url or BASE_URLS[self.settings.mpesa_environment]).rstrip("/")
         self._transport = transport
         self._token: str | None = None
         self._token_expires = 0.0

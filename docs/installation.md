@@ -239,6 +239,23 @@ and `MPESA_CALLBACK_TOKEN` (a random value of at least 24 characters). Safaricom
 for at least the sale total, and each payment can pay for one sale only. The keys stay on
 the server and are never sent to the browser.
 
+### M-Pesa without Daraja credentials (demonstrations only)
+
+To show the payment prompt working before the shop has Daraja keys, run the included
+simulator. It answers like Safaricom and, 5 seconds after a prompt, reports the payment as
+approved through the app's normal callback:
+
+```bash
+docker run -d --name daraja-sim --network smart-inventory_default -v "$PWD/backend/scripts:/srv:ro" --entrypoint python smart-inventory-backend:latest /srv/daraja_simulator.py
+```
+
+Then in `.env` set `ENVIRONMENT=development`, any values for `MPESA_CONSUMER_KEY`,
+`MPESA_CONSUMER_SECRET`, `MPESA_SHORTCODE` (e.g. 174379) and `MPESA_PASSKEY`, and
+`MPESA_API_BASE_URL=http://daraja-sim:9100`, `MPESA_CALLBACK_BASE_URL=http://api:8000`,
+`MPESA_CALLBACK_TOKEN=` a random value of 24+ characters, and run
+`docker compose up -d api worker`. No real money moves. Remove these settings before real
+use; the app refuses to start in production while `MPESA_API_BASE_URL` is set.
+
 ## 6b. Document archive, optional
 
 The document archive (open-source software, GPL-3.0, running on the same server) keeps

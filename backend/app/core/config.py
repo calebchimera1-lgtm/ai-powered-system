@@ -98,6 +98,8 @@ class Settings(BaseSettings):
     # instant results by callback. Without them the app asks Safaricom for the result.
     mpesa_callback_base_url: str = ""
     mpesa_callback_token: str = ""
+    # Testing only: address of a Daraja simulator instead of Safaricom. Refused in production.
+    mpesa_api_base_url: str = ""
 
     # --- Document archive, optional --------------------------
     # Approved supplier invoices are filed in the document archive automatically: OCR'd, tagged by
@@ -181,6 +183,8 @@ def production_config_problems(settings: Settings) -> list[str]:
         or len(db_password) < 12
     ):
         problems.append("POSTGRES_PASSWORD must be changed to a random value of 12+ characters")
+    if settings.mpesa_api_base_url:
+        problems.append("MPESA_API_BASE_URL is for testing only; leave it empty in production")
     if settings.mpesa_callback_base_url:
         if not settings.mpesa_callback_base_url.startswith("https://"):
             problems.append("MPESA_CALLBACK_BASE_URL must start with https://")
