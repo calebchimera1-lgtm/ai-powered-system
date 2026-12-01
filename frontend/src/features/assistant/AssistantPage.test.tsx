@@ -67,14 +67,14 @@ describe('AssistantPage', () => {
   });
 
   it('explains how to switch it on when the server has no API key', async () => {
-    vi.mocked(assistantApi.status).mockResolvedValue({ enabled: false, model: null, ai_invoice_reading: false, tools: [], can_see_all: false });
+    vi.mocked(assistantApi.status).mockResolvedValue({ enabled: false, model: null, ai_invoice_reading: false, tools: [], can_see_all: false, provider: null });
     renderPage();
     expect(await screen.findByText(/not switched on for this shop yet/i)).toBeInTheDocument();
     expect(screen.getByLabelText('Your question')).toBeDisabled();
   });
 
   it('sends a suggested question and shows the answer, records checked and the proposal', async () => {
-    vi.mocked(assistantApi.status).mockResolvedValue({ enabled: true, model: 'claude-opus-5-5', ai_invoice_reading: true, tools: ['financial_summary', 'propose_expense', 'expense_categories'], can_see_all: false });
+    vi.mocked(assistantApi.status).mockResolvedValue({ enabled: true, model: 'claude-opus-5-5', ai_invoice_reading: true, tools: ['financial_summary', 'propose_expense', 'expense_categories'], can_see_all: false, provider: null });
     vi.mocked(assistantApi.ask).mockResolvedValue(conversation());
     vi.mocked(assistantApi.conversation).mockResolvedValue(conversation());
     vi.mocked(assistantApi.confirm).mockResolvedValue({ ...conversation().proposals[0]!, status: 'CONFIRMED', result_id: 11 });
@@ -92,7 +92,7 @@ describe('AssistantPage', () => {
   });
 
   it('attaches a receipt photo and sends it with the question', async () => {
-    vi.mocked(assistantApi.status).mockResolvedValue({ enabled: true, model: 'm', ai_invoice_reading: true, tools: [], can_see_all: false });
+    vi.mocked(assistantApi.status).mockResolvedValue({ enabled: true, model: 'm', ai_invoice_reading: true, tools: [], can_see_all: false, provider: null });
     vi.mocked(assistantApi.ask).mockResolvedValue(conversation());
     vi.mocked(assistantApi.conversation).mockResolvedValue(conversation());
     renderPage();

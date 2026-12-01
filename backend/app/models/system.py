@@ -67,3 +67,17 @@ class BackgroundJob(IdMixin, Base):
 
 
 JOB_STATUSES = ("PENDING", "RUNNING", "SUCCEEDED", "FAILED")
+
+
+class AppSetting(Base):
+    """Settings an administrator changes in the app (for example the AI provider).
+    Secrets in `value` are stored encrypted (see app.core.secretbox)."""
+
+    __tablename__ = "app_settings"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    updated_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )

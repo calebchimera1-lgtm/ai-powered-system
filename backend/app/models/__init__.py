@@ -25,9 +25,10 @@ from app.models.procurement import Purchase, PurchaseItem, PurchaseOrder, Purcha
 from app.models.sales import Customer, Sale, SaleItem, SaleReturn, SaleReturnItem
 from app.models.stock import StockAdjustment, StockMovement
 from app.models.supplier import Supplier, SupplierProduct
-from app.models.system import AuditLog, BackgroundJob
+from app.models.system import AppSetting, AuditLog, BackgroundJob
 
 __all__ = [
+    "AppSetting",
     "AssistantConversation",
     "AssistantMessage",
     "AssistantProposal",

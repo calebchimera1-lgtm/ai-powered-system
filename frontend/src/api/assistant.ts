@@ -56,10 +56,55 @@ export interface ConversationSummary {
 export interface AssistantStatus {
   enabled: boolean;
   model: string | null;
+  provider: string | null;
   ai_invoice_reading: boolean;
   tools: string[];
   can_see_all: boolean;
 }
+
+export interface ProviderPreset {
+  id: string;
+  label: string;
+  base_url: string;
+  needs_key: boolean;
+}
+
+export interface AISettings {
+  provider: string | null;
+  base_url: string;
+  model: string;
+  ai_invoice_reading: boolean;
+  has_key: boolean;
+  key_hint: string | null;
+  key_unreadable: boolean;
+  updated_at: string | null;
+  env_provider: string | null;
+  active: string | null;
+  presets: ProviderPreset[];
+}
+
+export interface AISettingsInput {
+  provider: string;
+  model: string;
+  base_url: string;
+  /** null keeps the saved key; '' removes it. */
+  api_key: string | null;
+  ai_invoice_reading: boolean;
+}
+
+export const aiSettingsApi = {
+  get: () => api.get<AISettings>('/assistant/settings').then((r) => r.data),
+  save: (body: AISettingsInput) => api.put<AISettings>('/assistant/settings', body).then((r) => r.data),
+  remove: () => api.delete<AISettings>('/assistant/settings').then((r) => r.data),
+  models: (body: { provider: string; base_url: string; api_key: string | null }) =>
+    api.post<string[]>('/assistant/settings/models', body, { timeout: 60_000 }).then((r) => r.data),
+  test: () =>
+    api
+      .post<{ ok: boolean; provider: string | null; model: string | null; reply: string | null; error: string | null }>(
+        '/assistant/settings/test', null, { timeout: 120_000 },
+      )
+      .then((r) => r.data),
+};
 
 export const assistantApi = {
   status: () => api.get<AssistantStatus>('/assistant/status').then((r) => r.data),
@@ -69,7 +114,7 @@ export const assistantApi = {
       .then((r) => r.data),
   conversation: (id: number) =>
     api.get<Conversation>(`/assistant/conversations/${id}`).then((r) => r.data),
-  /** Claude may look up several records before answering: allow it time. */
+  /** The AI may look up several records before answering: allow it time. */
   ask: (body: { text: string; conversationId?: number | null; file?: File | null }) => {
     const form = new FormData();
     form.append('text', body.text);

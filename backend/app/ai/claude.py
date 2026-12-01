@@ -1,6 +1,6 @@
-"""Claude API access shared by the AI assistant and the AI invoice reader.
+"""Anthropic Claude provider, used when Claude is the chosen AI provider (see app.ai.llm).
 
-The API key (ANTHROPIC_API_KEY) is read on the server only; nothing here is ever sent to
+The API key is read on the server only; nothing here is ever sent to
 the browser. Every call uses server-side fallbacks: if the configured model declines a
 request, the API re-runs it on Anthropic's default fallback model inside the same call.
 """
@@ -10,6 +10,7 @@ from typing import Any
 
 import anthropic
 
+from app.ai.llm import AIUnavailable
 from app.core.config import get_settings
 
 logger = logging.getLogger(__name__)
@@ -17,48 +18,44 @@ logger = logging.getLogger(__name__)
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 
 
-class AIUnavailable(Exception):
-    """The AI service could not answer; the message is safe to show to staff."""
-
-
 _client: anthropic.Anthropic | None = None
+_client_key: str | None = None
+_fixed = False  # set by tests
 
 
-def get_client() -> anthropic.Anthropic:
-    global _client
-    s = get_settings()
-    if not s.anthropic_api_key:
-        raise AIUnavailable(
-            "The AI features are not set up: add ANTHROPIC_API_KEY to the server's .env file."
-        )
-    if _client is None:
-        _client = anthropic.Anthropic(api_key=s.anthropic_api_key, timeout=180.0, max_retries=2)
+def get_client(api_key: str) -> anthropic.Anthropic:
+    global _client, _client_key
+    if _fixed and _client is not None:
+        return _client
+    if _client is None or _client_key != api_key:
+        _client = anthropic.Anthropic(api_key=api_key, timeout=180.0, max_retries=2)
+        _client_key = api_key
     return _client
 
 
 def set_client(client: anthropic.Anthropic | None) -> None:
     """Used by tests to plug in a client whose HTTP transport is a fake."""
-    global _client
-    _client = client
+    global _client, _fixed
+    _client, _fixed = client, client is not None
 
 
-def create(*, output_config: dict[str, Any] | None = None, **kw: Any) -> Any:
+def create(*, config: Any, output_config: dict[str, Any] | None = None, **kw: Any) -> Any:
     """beta.messages.create with the configured model and effort and fallbacks enabled.
 
     Raises AIUnavailable with a readable reason for every API or network failure.
     """
     s = get_settings()
-    config = {"effort": s.assistant_effort, **(output_config or {})}
+    out = {"effort": s.assistant_effort, **(output_config or {})}
     try:
-        response = get_client().beta.messages.create(
-            model=s.assistant_model,
+        response = get_client(config.api_key).beta.messages.create(
+            model=config.model,
             betas=[FALLBACK_BETA],
             fallbacks="default",
-            output_config=config,
+            output_config=out,
             **kw,
         )
     except anthropic.AuthenticationError as exc:
-        raise AIUnavailable("The Claude API refused the API key (ANTHROPIC_API_KEY).") from exc
+        raise AIUnavailable("The Claude API refused the API key.") from exc
     except anthropic.PermissionDeniedError as exc:
         raise AIUnavailable("This API key is not allowed to use the Claude model.") from exc
     except anthropic.RateLimitError as exc:
@@ -75,12 +72,25 @@ def create(*, output_config: dict[str, Any] | None = None, **kw: Any) -> Any:
             raise AIUnavailable(
                 "The Claude account has no credit left (console.anthropic.com → Billing)."
             ) from exc
+        if exc.status_code == 404:
+            raise AIUnavailable(
+                "Claude does not know that model name. Choose another model."
+            ) from exc
         raise AIUnavailable(
             f"The AI service answered with an error (HTTP {exc.status_code})."
         ) from exc
     if response.stop_reason == "refusal":
         raise AIUnavailable("The AI declined this request.")
     return response
+
+
+def list_models(config: Any) -> list[str]:
+    try:
+        return sorted(m.id for m in get_client(config.api_key).models.list(limit=100))
+    except anthropic.AuthenticationError as exc:
+        raise AIUnavailable("The Claude API refused the API key.") from exc
+    except anthropic.APIError as exc:
+        raise AIUnavailable("The Claude API could not list its models.") from exc
 
 
 def text_of(response: Any) -> str:

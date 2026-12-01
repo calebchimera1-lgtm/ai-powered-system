@@ -52,6 +52,7 @@ const NotificationsPage = page(() => import('@/features/notifications/Notificati
 const InvoiceReviewPage = page(() => import('@/features/invoices/InvoiceReviewPage'), 'InvoiceReviewPage');
 const PrivacyPage = page(() => import('@/features/legal/LegalPages'), 'PrivacyPage');
 const TermsPage = page(() => import('@/features/legal/LegalPages'), 'TermsPage');
+const AISettingsPage = page(() => import('@/features/admin/AISettingsPage'), 'AISettingsPage');
 const AssistantPage = page(() => import('@/features/assistant/AssistantPage'), 'AssistantPage');
 const InvoicesPage = page(() => import('@/features/invoices/InvoicesPage'), 'InvoicesPage');
 const GoodsReceivedDetailPage = page(() => import('@/features/purchasing/GoodsReceivedDetailPage'), 'GoodsReceivedDetailPage');
@@ -105,6 +106,7 @@ export function AppRoutes() {
           <Route path="/anomalies" element={<Guard perms={[PERM.ANOMALIES_READ]}><AnomaliesPage /></Guard>} />
           <Route path="/anomalies/:id" element={<Guard perms={[PERM.ANOMALIES_READ]}><AnomalyDetailPage /></Guard>} />
           <Route path="/notifications" element={<NotificationsPage />} />
+          <Route path="/admin/ai-settings" element={<Guard perms={[PERM.SETTINGS_MANAGE]}><AISettingsPage /></Guard>} />
           <Route path="/admin/backups" element={<Guard perms={[PERM.BACKUPS_MANAGE]}><BackupsPage /></Guard>} />
           <Route path="/reports" element={<Guard perms={[PERM.REPORTS_ALL, PERM.REPORTS_INVENTORY, PERM.REPORTS_OWN_SALES]}><ReportsPage /></Guard>} />
           <Route path="/finance" element={<Guard perms={[PERM.FINANCE_READ]}><FinancePage /></Guard>} />

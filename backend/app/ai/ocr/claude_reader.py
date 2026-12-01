@@ -1,12 +1,13 @@
-"""Read a supplier invoice or receipt with Claude vision instead of Tesseract.
+"""Read a supplier invoice or receipt with an AI vision model instead of Tesseract.
 
-Used when ANTHROPIC_API_KEY is set (and AI_INVOICE_READING is not false). Phone photos
+Used when an AI provider is set up (Administration → AI settings, or .env) and AI
+invoice reading is switched on. Phone photos
 that Tesseract finds hard (shadows, folds, curved paper, small print, handwriting) are
 usually read correctly. The result has the same shape as the Tesseract pipeline's, so the
 rest of the flow is unchanged: product and supplier matching, arithmetic and VAT checks,
 and the human review before anything touches stock.
 
-Confidences: Claude does not return calibrated probabilities. The model marks each value
+Confidences: AI models do not return calibrated probabilities. The model marks each value
 it is unsure of; we turn that into 0.9 (sure) or 0.5 (unsure) so the review screen
 highlights the unsure ones. These numbers are flags, not a measured accuracy.
 """
@@ -20,7 +21,7 @@ from decimal import Decimal, InvalidOperation
 import cv2
 import numpy as np
 
-from app.ai import claude
+from app.ai import llm
 from app.ai.ocr import engines, preprocessing
 from app.ai.ocr.pipeline import DocumentRead, _png
 from app.ai.ocr.types import ExtractedItem, Extraction, Field, Line, Quality, Word
@@ -203,7 +204,7 @@ def to_extraction(data: dict) -> Extraction:
 
 
 def read(data: bytes, mime: str) -> tuple[DocumentRead, Extraction]:
-    """Raises claude.AIUnavailable (or ValueError for an unreadable answer)."""
+    """Raises llm.AIUnavailable (or ValueError for an unreadable answer)."""
     started = time.perf_counter()
     steps: list[str] = []
     quality = Quality(score=1.0)
@@ -232,17 +233,19 @@ def read(data: bytes, mime: str) -> tuple[DocumentRead, Extraction]:
                 "data": base64.b64encode(_jpeg(img)).decode(),
             },
         }
-    response = claude.create(
+    response = llm.create(
         max_tokens=16000,
-        output_config={"format": {"type": "json_schema", "schema": SCHEMA}},
+        json_schema=SCHEMA,
         messages=[{"role": "user", "content": [block, {"type": "text", "text": PROMPT}]}],
     )
     if response.stop_reason == "max_tokens":
         raise ValueError("the AI answer was cut off (document too long)")
-    parsed = json.loads(claude.text_of(response))
+    parsed = json.loads(llm.text_of(response))
+    if not isinstance(parsed, dict):
+        raise ValueError("the AI did not answer with the invoice fields")
     extraction = to_extraction(parsed)
-    model = getattr(response, "model", None) or "claude"
-    steps.append(f"read by the AI model {model} (Claude vision)")
+    model = getattr(response, "model", None) or "AI"
+    steps.append(f"read by the AI model {model}")
     if parsed.get("document_kind") not in ("supplier_invoice", "delivery_note"):
         steps.append(f"the AI says this looks like: {parsed.get('document_kind')}")
     lines = [
@@ -254,7 +257,7 @@ def read(data: bytes, mime: str) -> tuple[DocumentRead, Extraction]:
         lines=lines,
         pages=pages,
         quality=quality,
-        engine="claude-vision",
+        engine="ai-vision",
         steps=steps,
         milliseconds=int((time.perf_counter() - started) * 1000),
     )

@@ -109,6 +109,11 @@ class Settings(BaseSettings):
     # answers questions from the shop's own records and reads receipt/invoice photos.
     # The key stays on the server; the browser never sees it. Empty = feature off.
     anthropic_api_key: str = ""
+    # Any OpenAI-compatible provider instead (OpenAI, Gemini, Groq, DeepSeek, OpenRouter,
+    # Mistral, a local Ollama...). Usually set in the app (Administration → AI settings).
+    ai_api_key: str = ""
+    ai_base_url: str = ""
+    ai_model: str = ""
     assistant_model: str = "claude-opus-5-5"
     assistant_effort: Literal["low", "medium", "high", "xhigh", "max"] = "medium"
     # Read scanned supplier invoices with Claude vision (falls back to Tesseract on errors).
@@ -146,14 +151,6 @@ class Settings(BaseSettings):
     @property
     def archive_enabled(self) -> bool:
         return bool(self.paperless_url and self.paperless_token)
-
-    @property
-    def assistant_enabled(self) -> bool:
-        return bool(self.anthropic_api_key)
-
-    @property
-    def ai_invoice_reader_enabled(self) -> bool:
-        return self.assistant_enabled and self.ai_invoice_reading
 
     @property
     def api_docs_enabled(self) -> bool:

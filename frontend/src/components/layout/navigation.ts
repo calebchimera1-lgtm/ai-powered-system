@@ -15,6 +15,7 @@ import {
   ScanLine,
   RotateCcw,
   ShoppingCart,
+  Sparkles,
   Wallet,
   FolderTree,
   History,
@@ -97,6 +98,7 @@ export const NAV_SECTIONS: NavSection[] = [
     items: [
       { to: '/users', label: 'Users', icon: Users, anyOf: [PERM.USERS_READ] },
       { to: '/audit-log', label: 'Audit log', icon: History, anyOf: [PERM.AUDIT_READ] },
+      { to: '/admin/ai-settings', label: 'AI settings', icon: Sparkles, anyOf: [PERM.SETTINGS_MANAGE] },
       { to: '/admin/backups', label: 'Backups', icon: DatabaseBackup, anyOf: [PERM.BACKUPS_MANAGE] },
     ],
   },

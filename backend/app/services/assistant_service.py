@@ -1,7 +1,7 @@
-"""AI accounting assistant (Claude API + tool use).
+"""AI accounting assistant (any supported AI model + tool use).
 
 Staff ask questions in plain language ("What was our profit last week?", "Ni bidhaa gani
-zinakaribia kuisha?") or attach a photo of a receipt or invoice. Claude answers by calling
+zinakaribia kuisha?") or attach a photo of a receipt or invoice. The AI model answers by calling
 tools that read the shop's own records. Each tool is offered only to users who hold the
 permission the matching page needs, so the assistant can never show a cashier the profit
 figures. The assistant does not write to the books by itself: it *proposes* an expense,
@@ -11,9 +11,9 @@ Everything is logged: every question, answer, attached file, record lookup (tool
 proposal and confirmation, in the assistant tables, plus audit-log entries for proposals
 and decisions.
 
-Architecture note: the loop runs here, on the shop's own server, with the Messages API
-(Claude Managed Agents would be the hosted alternative; it keeps session history on
-Anthropic's side, while this keeps the shop's financial records in its own database).
+Architecture note: the loop runs here, on the shop's own server, and works with any AI
+provider set up in app.ai.llm (Anthropic Claude, or any OpenAI-compatible service). The
+shop's financial records stay in its own database; only what a question needs is sent.
 """
 
 import base64
@@ -31,7 +31,7 @@ from pydantic import ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.ai import claude
+from app.ai import llm
 from app.ai.ocr import claude_reader, preprocessing
 from app.core.config import get_settings
 from app.core.exceptions import ConflictError, NotFoundError, PermissionDenied, ValidationFailed
@@ -645,10 +645,10 @@ def ask(
     ctx: RequestContext | None = None,
 ) -> tuple[AssistantConversation, list[AssistantMessage], list[AssistantProposal]]:
     """One question (optionally with a file) → one answer. Both are stored either way."""
-    if not get_settings().assistant_enabled:
+    if not llm.enabled():
         raise ConflictError(
-            "The AI assistant is not set up: add ANTHROPIC_API_KEY to the server's .env file "
-            "and restart the app.",
+            "The AI assistant is not set up: an administrator chooses an AI provider and "
+            "enters its API key under Administration → AI settings.",
             code="ASSISTANT_NOT_CONFIGURED",
         )
     text = (text or "").strip()
@@ -683,18 +683,18 @@ def ask(
     answer = AssistantMessage(conversation_id=conv.id, role="assistant", content="")
     try:
         for _ in range(MAX_ROUNDS):
-            kw: dict[str, Any] = {}
-            if tools:
-                kw["tools"] = [t.schema() for t in tools]
-            response = claude.create(
-                max_tokens=MAX_TOKENS, system=_system(user, tools), messages=messages, **kw
+            response = llm.create(
+                max_tokens=MAX_TOKENS,
+                system=_system(user, tools),
+                messages=messages,
+                tools=[t.schema() for t in tools] or None,
             )
-            for k, v in claude.usage_of(response).items():
+            for k, v in llm.usage_of(response).items():
                 used[k] += v
             answer.model = str(getattr(response, "model", "") or "")[:60] or None
             calls = [b for b in response.content if b.type == "tool_use"]
             if response.stop_reason != "tool_use" or not calls:
-                answer.content = claude.text_of(response) or (
+                answer.content = llm.text_of(response) or (
                     "I could not finish that answer. Please ask again in a shorter way."
                     if response.stop_reason == "max_tokens"
                     else ""
@@ -718,7 +718,7 @@ def ask(
             messages.append({"role": "user", "content": results})
         else:
             answer.content = "That needed too many steps. Please ask a narrower question."
-    except claude.AIUnavailable as exc:
+    except llm.AIUnavailable as exc:
         answer.error = str(exc)
         answer.content = str(exc)
     answer.tool_log = log or None

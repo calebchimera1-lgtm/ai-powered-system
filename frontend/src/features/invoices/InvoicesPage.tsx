@@ -130,7 +130,7 @@ export function InvoicesPage() {
           <p className="mt-1 text-xs text-gray-500">JPEG, PNG, WebP or PDF up to {MAX_MB} MB. Lay the invoice flat, in good light, with all four corners showing.</p>
           {store.data?.assistant_enabled && (
             <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-brand-50 px-3 py-1 text-xs font-medium text-brand-800">
-              <Sparkles className="h-3.5 w-3.5" aria-hidden />Read by AI (Claude vision) · questions? <Link to="/assistant" className="underline">Ask the AI assistant</Link>
+              <Sparkles className="h-3.5 w-3.5" aria-hidden />Read by AI · questions? <Link to="/assistant" className="underline">Ask the AI assistant</Link>
             </p>
           )}
           <div className="mt-4 flex flex-wrap justify-center gap-2">

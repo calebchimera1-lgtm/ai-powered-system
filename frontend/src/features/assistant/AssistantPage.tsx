@@ -24,6 +24,7 @@ import {
   type Proposal,
 } from '@/api/assistant';
 import { useAuth } from '@/auth/AuthProvider';
+import { PERM } from '@/auth/permissions';
 import { Alert } from '@/components/ui/Alert';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -64,7 +65,8 @@ const SUGGESTIONS: { text: string; needs: string }[] = [
 
 export function AssistantPage() {
   const qc = useQueryClient();
-  const { user } = useAuth();
+  const { user, can } = useAuth();
+  const canConfigure = can(PERM.SETTINGS_MANAGE);
   const [params, setParams] = useSearchParams();
   const convId = Number(params.get('c')) || null;
   const [everyone, setEveryone] = useState(false);
@@ -99,7 +101,7 @@ export function AssistantPage() {
     <>
       <PageHeader
         title="AI accounting assistant"
-        description="Ask about sales, profit, expenses and stock, or attach a receipt or invoice to scan it. Every question, answer and action is logged."
+        description={`Ask about sales, profit, expenses and stock, or attach a receipt or invoice to scan it. Every question, answer and action is logged.${status.data?.provider ? ` Using ${status.data.provider} · ${status.data.model}.` : ''}`}
         actions={
           <>
             <Button variant="secondary" className="lg:hidden" icon={<History className="h-4 w-4" />} onClick={() => setShowHistory((v) => !v)}>
@@ -112,10 +114,16 @@ export function AssistantPage() {
       {status.data && !enabled && (
         <div className="mb-4">
           <Alert tone="warning">
-            The AI assistant is not switched on for this shop yet. An administrator adds a Claude
-            API key (ANTHROPIC_API_KEY) to the server’s <code>.env</code> file and restarts the app;
-            see the installation guide, section “AI assistant”. Until then, invoices are still read
-            with the built-in OCR under Purchasing → Scan invoices.
+            The AI assistant is not switched on for this shop yet. An administrator chooses an AI
+            provider (OpenAI, Google Gemini, Anthropic Claude, Groq, DeepSeek, OpenRouter, Mistral, a
+            model on this computer through Ollama, or any other OpenAI-compatible service) and pastes
+            its API key under <strong>Administration → AI settings</strong>. Until then, invoices are
+            still read with the built-in OCR under Purchasing → Scan invoices.
+            {canConfigure && (
+              <span className="mt-2 block">
+                <Link to="/admin/ai-settings" className="font-semibold text-brand-700 underline">Set up the AI provider now</Link>
+              </span>
+            )}
           </Alert>
         </div>
       )}

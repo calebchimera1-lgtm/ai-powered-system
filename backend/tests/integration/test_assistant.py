@@ -19,7 +19,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 from sqlalchemy import select
 
-from app.ai import claude
+from app.ai import claude, llm
 from app.core.config import get_settings
 from app.models import AssistantMessage, AuditLog, Expense, Invoice
 from app.services import job_service
@@ -74,6 +74,7 @@ class FakeClaude:
 def fake(monkeypatch):  # type: ignore[no-untyped-def]
     s = get_settings()
     monkeypatch.setattr(s, "anthropic_api_key", "test-key")
+    llm.clear_cache()
     f = FakeClaude()
     claude.set_client(
         anthropic.Anthropic(
@@ -393,7 +394,7 @@ def test_scanned_invoice_is_read_by_the_ai(client: TestClient, env, fake, docs, 
     assert req["output_config"]["format"]["type"] == "json_schema"
     assert req["messages"][0]["content"][0]["type"] == "image"
     row = db.get(Invoice, inv["id"])
-    assert row.ocr_engine == "claude-vision"
+    assert row.ocr_engine == "ai-vision"
 
 
 def test_if_the_ai_cannot_read_it_tesseract_does(client: TestClient, env, fake, docs, db) -> None:
@@ -402,7 +403,7 @@ def test_if_the_ai_cannot_read_it_tesseract_does(client: TestClient, env, fake, 
     inv = upload(client, env["officer"], data, "photo.jpg").json()
     process_all()
     row = db.get(Invoice, inv["id"])
-    assert row.status == "NEEDS_REVIEW" and row.ocr_engine != "claude-vision"
+    assert row.status == "NEEDS_REVIEW" and row.ocr_engine != "ai-vision"
     assert "AI reading was not available" in row.processing_steps[0]
     assert row.invoice_number == truth["invoice_number"]
 

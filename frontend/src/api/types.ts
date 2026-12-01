@@ -340,7 +340,7 @@ export interface StoreInfo {
   mpesa_stk_enabled?: boolean;
   /** Address of the document archive, when set up. */
   document_archive_url?: string | null;
-  /** True when the server has a Claude API key: the AI assistant and AI invoice reading work. */
+  /** True when an AI provider is set up: the AI assistant and AI invoice reading work. */
   assistant_enabled?: boolean;
   /** Customer returns/refund policy printed on receipts. */
   return_policy?: string;
@@ -511,6 +511,7 @@ export interface LegalInfo {
   privacy_contact: string;
   return_policy: string;
   ai_assistant: boolean;
+  ai_provider: string | null;
   mpesa_prompts: boolean;
   document_archive: boolean;
 }

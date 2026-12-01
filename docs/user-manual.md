@@ -38,7 +38,9 @@ your phone? Ask the Super Admin to reset it.
 
 Numbers are in Kenyan shillings (KES). Shelf prices include VAT.
 
-**AI assistant (Overview → AI assistant).** When the shop has switched it on, ask questions
+**AI assistant (Overview → AI assistant).** When the shop has switched it on (the Super
+Administrator chooses the AI provider and key under **Administration → AI settings**; any
+provider works: OpenAI, Google Gemini, Anthropic Claude, Groq, DeepSeek and others), ask questions
 in plain English or Kiswahili, for example *"How much did we sell today?"*, *"Ni bidhaa gani
 zinakaribia kuisha?"* or *"Record KES 3,500 for transport, paid by M-Pesa"*. You can also
 press the paper-clip (or the camera on a phone) to attach a photo or PDF of a receipt or a
@@ -113,7 +115,7 @@ You can receive a delivery in two ways.
 1. **Take photo** (on a phone) or **Choose file** (a photo or PDF, up to 10 MB). Lay the invoice
    flat, in good light, with all four corners showing.
 2. Wait a few seconds while it is read. When the shop has the AI switched on, the invoice
-   is read by AI (Claude vision), which handles creased or tilted phone photos well;
+   is read by AI, which handles creased or tilted phone photos well;
    otherwise the built-in OCR reads it.
 3. **Check it against the paper**, field by field. Fields the system was unsure about are
    highlighted. For each line:

@@ -50,6 +50,8 @@ services:
       timeout: 5s
       retries: 12
       start_period: 15s
+    # Lets the app reach an AI model running on this computer (Ollama), on Linux too.
+    extra_hosts: ["host.docker.internal:host-gateway"]
     mem_limit: 512m
 
   worker:
@@ -67,6 +69,8 @@ services:
     depends_on:
       api:
         condition: service_healthy   # api applies migrations first
+    # Lets the app reach an AI model running on this computer (Ollama), on Linux too.
+    extra_hosts: ["host.docker.internal:host-gateway"]
     mem_limit: 768m
 
   web:
